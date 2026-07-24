@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node index="0" text="" class="android.widget.FrameLayout" package="com.saucelabs.mydemoapp.rn" content-desc="" resource-id="" checkable="false" clickable="false" enabled="true" scrollable="false" password="false" bounds="[0,0][1080,2400]">
+    <node index="0" text="" class="android.widget.ScrollView" package="com.saucelabs.mydemoapp.rn" content-desc="" resource-id="com.saucelabs.mydemoapp.rn:id/login_form" checkable="false" clickable="false" enabled="true" scrollable="true" password="false" bounds="[0,200][1080,1400]">
+      <node index="0" text="" class="android.widget.EditText" package="com.saucelabs.mydemoapp.rn" content-desc="Username input field" resource-id="com.saucelabs.mydemoapp.rn:id/username_input" checkable="false" clickable="true" enabled="true" scrollable="false" password="false" bounds="[100,300][980,420]"/>
+      <node index="1" text="" class="android.widget.EditText" package="com.saucelabs.mydemoapp.rn" content-desc="Password input field" resource-id="com.saucelabs.mydemoapp.rn:id/password_input" checkable="false" clickable="true" enabled="true" scrollable="false" password="true" bounds="[100,480][980,600]"/>
+      <node index="2" text="LOGIN" class="android.widget.Button" package="com.saucelabs.mydemoapp.rn" content-desc="Login button" resource-id="com.saucelabs.mydemoapp.rn:id/login_button" checkable="false" clickable="true" enabled="true" scrollable="false" password="false" bounds="[100,700][980,820]"/>
+      <node index="3" class="android.widget.TextView" text="Invalid credentials" package="com.saucelabs.mydemoapp.rn" content-desc="" resource-id="com.saucelabs.mydemoapp.rn:id/error_message" checkable="false" clickable="false" enabled="true" scrollable="false" password="false" bounds="[100,860][980,910]"/>
+    </node>
+  </node>
+</hierarchy>
