@@ -1,0 +1,532 @@
+/* ---------------------------------------------------------------------------
+   Element repository — an inspector, not a dashboard.
+
+   The subject's native artifact is a labeled rectangle drawn over a device
+   screenshot, so the chrome speaks the same language: hairline rectangles,
+   coordinates and identifiers set in mono, and a single signal colour reserved
+   for "this is the element you are looking at". Everything else stays quiet.
+   --------------------------------------------------------------------------- */
+
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+:root {
+  --ink: #12151c;
+  --panel: #1a1f29;
+  --panel-raised: #212837;
+  --line: #2c3441;
+  --text: #dde3ec;
+  --muted: #7c8798;
+  --signal: #ff7a3d;
+  --signal-dim: rgba(255, 122, 61, 0.16);
+  --ok: #4fd1a5;
+
+  --display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+
+  --rail: 3.25rem;
+  --gutter: clamp(1rem, 2.5vw, 2rem);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--text);
+  font-family: var(--display);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+/* --- shared atoms ------------------------------------------------------- */
+
+.mono {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.count {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--muted);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+  max-width: 46ch;
+}
+
+.status {
+  padding: var(--gutter);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+
+.status--error {
+  color: var(--signal);
+}
+
+/* --- top rail ----------------------------------------------------------- */
+
+.rail {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: var(--rail);
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.rail__mark {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.rail__mark span {
+  color: var(--signal);
+}
+
+.rail__sep {
+  color: var(--line);
+}
+
+.rail__spacer {
+  flex: 1;
+}
+
+.picker {
+  appearance: none;
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  padding: 0.3rem 1.75rem 0.3rem 0.6rem;
+  border-radius: 2px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 52%,
+    calc(100% - 9px) 52%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+.picker:disabled {
+  color: var(--muted);
+}
+
+.back {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+/* --- views grid --------------------------------------------------------- */
+
+.page {
+  padding: var(--gutter);
+}
+
+.page__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 1rem;
+}
+
+.card {
+  display: block;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 2px;
+  overflow: hidden;
+  transition: border-color 120ms ease;
+  animation: card-in 240ms ease backwards;
+}
+
+.card:hover {
+  border-color: var(--signal);
+}
+
+.card__frame {
+  aspect-ratio: 9 / 16;
+  background: var(--ink);
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.card__frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.card__frame--empty {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+}
+
+.card__meta {
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card__slug {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* --- view detail -------------------------------------------------------- */
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(280px, 34vw) 1fr;
+  gap: var(--gutter);
+  padding: var(--gutter);
+  align-items: start;
+}
+
+.detail__canvas {
+  position: sticky;
+  top: calc(var(--rail) + var(--gutter));
+}
+
+.detail__side {
+  min-width: 0;
+}
+
+.field + .field {
+  margin-top: 0.85rem;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.digest {
+  margin-top: 1.1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.digest__item {
+  min-width: 0;
+}
+
+.digest__value {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+/* --- screenshot canvas + overlays --------------------------------------- */
+
+.canvas {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 2px;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.canvas img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.canvas--empty {
+  aspect-ratio: 9 / 16;
+  display: grid;
+  place-items: center;
+  line-height: 1.5;
+  padding: 1rem;
+  text-align: center;
+}
+
+.box {
+  position: absolute;
+  border: 1px solid rgba(255, 122, 61, 0.45);
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    border-color 80ms ease,
+    background-color 80ms ease;
+}
+
+.box:hover,
+.box--active {
+  border-color: var(--signal);
+  background: var(--signal-dim);
+  z-index: 2;
+}
+
+/* The coordinate readout: the measuring-tool moment, shown only for the
+   element under inspection so the canvas never turns into a wall of numbers. */
+.box__readout {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  margin-bottom: 2px;
+  padding: 1px 4px;
+  background: var(--signal);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  border-radius: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.box:hover .box__readout,
+.box--active .box__readout {
+  opacity: 1;
+}
+
+/* --- element list ------------------------------------------------------- */
+
+.elements {
+  margin-top: 1.5rem;
+}
+
+.elements__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.element {
+  border-top: 1px solid var(--line);
+  padding: 0.7rem 0.6rem;
+  transition: background-color 80ms ease;
+}
+
+.element:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.element--active {
+  background: var(--panel);
+  box-shadow: inset 2px 0 0 var(--signal);
+}
+
+.element__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.element__kind {
+  font-family: var(--mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 1px;
+  padding: 0 0.3rem;
+  flex-shrink: 0;
+}
+
+.element__desc {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  margin: 0.15rem 0 0;
+}
+
+/* Locators are a real priority chain — accessibility-id first, xpath last —
+   so the numbering is the data, not an ornament. */
+.locators {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.locator {
+  display: flex;
+  gap: 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  padding: 0.1rem 0;
+  align-items: baseline;
+}
+
+.locator__priority {
+  color: var(--signal);
+  flex-shrink: 0;
+  width: 1.4rem;
+  text-align: right;
+}
+
+.locator__strategy {
+  color: var(--muted);
+  flex-shrink: 0;
+  width: 9.5rem;
+}
+
+.locator__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.locator__health {
+  margin-left: auto;
+  color: var(--ok);
+  flex-shrink: 0;
+}
+
+/* --- inline edit -------------------------------------------------------- */
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+}
+
+.inline__input {
+  flex: 1;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  padding: 0.3rem 0.45rem;
+}
+
+.inline__input:hover {
+  border-color: var(--muted);
+}
+
+.inline__input:focus {
+  border-color: var(--signal);
+  outline: none;
+}
+
+.inline__input--empty::placeholder {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.inline__state {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.inline__state--error {
+  color: var(--signal);
+}
+
+/* --- responsive --------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .detail {
+    grid-template-columns: 1fr;
+  }
+
+  .detail__canvas {
+    position: static;
+    max-width: 22rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
