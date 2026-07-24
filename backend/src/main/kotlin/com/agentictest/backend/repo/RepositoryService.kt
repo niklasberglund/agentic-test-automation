@@ -1,0 +1,384 @@
+package com.agentictest.backend.repo
+
+import com.agentictest.backend.db.AppVersions
+import com.agentictest.backend.db.Apps
+import com.agentictest.backend.db.Elements
+import com.agentictest.backend.db.Locators
+import com.agentictest.backend.db.Views
+import com.agentictest.model.AppDto
+import com.agentictest.model.AppVersionDto
+import com.agentictest.model.BoundingBox
+import com.agentictest.model.CreateLocatorRequest
+import com.agentictest.model.ElementDto
+import com.agentictest.model.ElementKind
+import com.agentictest.model.ElementStatus
+import com.agentictest.model.LocatorDto
+import com.agentictest.model.LocatorStrategy
+import com.agentictest.model.SnapshotManifest
+import com.agentictest.model.SnapshotResult
+import com.agentictest.model.UpdateElementRequest
+import com.agentictest.model.UpdateLocatorRequest
+import com.agentictest.model.UpdateViewRequest
+import com.agentictest.model.ViewDto
+import com.agentictest.model.ViewSource
+import com.agentictest.model.ViewStatus
+import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.ResultRow
+import org.jetbrains.exposed.sql.SortOrder
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
+import java.util.UUID
+
+/** Thrown for client-recoverable failures; mapped to 4xx by the API layer. */
+class NotFoundException(message: String) : RuntimeException(message)
+
+class RepositoryService(private val db: Database) {
+
+    // ---- Apps ---------------------------------------------------------------
+
+    fun listApps(): List<AppDto> = tx {
+        Apps.selectAll().map { it.toAppDto() }
+    }
+
+    fun createApp(name: String, platform: String): AppDto = tx {
+        val existing = Apps.selectAll().where { Apps.name eq name }.firstOrNull()
+        if (existing != null) return@tx existing.toAppDto()
+        val id = newId("app")
+        Apps.insert {
+            it[Apps.id] = id
+            it[Apps.name] = name
+            it[Apps.platform] = platform
+            it[createdAt] = now()
+        }
+        AppDto(id, name, platform)
+    }
+
+    fun getApp(id: String): AppDto = tx {
+        Apps.selectAll().where { Apps.id eq id }.firstOrNull()?.toAppDto()
+            ?: throw NotFoundException("app $id not found")
+    }
+
+    fun findAppByName(name: String): AppDto? = tx {
+        Apps.selectAll().where { Apps.name eq name }.firstOrNull()?.toAppDto()
+    }
+
+    // ---- App versions -------------------------------------------------------
+
+    fun listVersions(appId: String): List<AppVersionDto> = tx {
+        AppVersions.selectAll().where { AppVersions.appId eq appId }.map { it.toVersionDto() }
+    }
+
+    fun createVersion(appId: String, label: String): AppVersionDto = tx {
+        getAppOrThrow(appId)
+        val existing = AppVersions.selectAll()
+            .where { (AppVersions.appId eq appId) and (AppVersions.label eq label) }
+            .firstOrNull()
+        if (existing != null) return@tx existing.toVersionDto()
+        val id = newId("av")
+        AppVersions.insert {
+            it[AppVersions.id] = id
+            it[AppVersions.appId] = appId
+            it[AppVersions.label] = label
+            it[createdAt] = now()
+        }
+        AppVersionDto(id, appId, label)
+    }
+
+    fun getVersion(id: String): AppVersionDto = tx {
+        AppVersions.selectAll().where { AppVersions.id eq id }.firstOrNull()?.toVersionDto()
+            ?: throw NotFoundException("app version $id not found")
+    }
+
+    fun findVersion(appId: String, label: String): AppVersionDto? = tx {
+        AppVersions.selectAll()
+            .where { (AppVersions.appId eq appId) and (AppVersions.label eq label) }
+            .firstOrNull()?.toVersionDto()
+    }
+
+    // ---- Views --------------------------------------------------------------
+
+    /**
+     * ACTIVE views only unless [includeArchived]. The planner grounds against ACTIVE content
+     * ([activeRepo]), so an unfiltered listing would show elements no plan can target.
+     */
+    fun listViews(appVersionId: String, includeArchived: Boolean = false): List<ViewDto> = tx {
+        Views.selectAll()
+            .where {
+                (Views.appVersionId eq appVersionId).let { base ->
+                    if (includeArchived) base else base and (Views.status eq ViewStatus.ACTIVE.name)
+                }
+            }
+            .map { it.toViewDto(elementCount = countElements(it[Views.id], includeArchived)) }
+    }
+
+    /** Fetched by id, so an archived view is still readable — only *listings* filter. */
+    fun getView(id: String): ViewDto = tx {
+        Views.selectAll().where { Views.id eq id }.firstOrNull()
+            ?.toViewDto(elementCount = countElements(id))
+            ?: throw NotFoundException("view $id not found")
+    }
+
+    fun updateView(id: String, req: UpdateViewRequest): ViewDto = tx {
+        Views.selectAll().where { Views.id eq id }.firstOrNull()
+            ?: throw NotFoundException("view $id not found")
+        Views.update({ Views.id eq id }) { row ->
+            req.slug?.let { row[slug] = it }
+            req.description?.let { row[description] = it }
+            req.status?.let { row[status] = it.name }
+        }
+        getView(id)
+    }
+
+    fun archiveView(id: String): ViewDto =
+        updateView(id, UpdateViewRequest(status = ViewStatus.ARCHIVED))
+
+    // ---- Elements -----------------------------------------------------------
+
+    /** ACTIVE elements only unless [includeArchived] — see [listViews]. */
+    fun listElements(viewId: String, includeArchived: Boolean = false): List<ElementDto> = tx {
+        Elements.selectAll()
+            .where {
+                (Elements.viewId eq viewId).let { base ->
+                    if (includeArchived) base else base and (Elements.status eq ElementStatus.ACTIVE.name)
+                }
+            }
+            .map { it.toElementDto(loadLocators(it[Elements.id])) }
+    }
+
+    fun getElement(id: String): ElementDto = tx {
+        Elements.selectAll().where { Elements.id eq id }.firstOrNull()
+            ?.toElementDto(loadLocators(id))
+            ?: throw NotFoundException("element $id not found")
+    }
+
+    fun updateElement(id: String, req: UpdateElementRequest): ElementDto = tx {
+        Elements.selectAll().where { Elements.id eq id }.firstOrNull()
+            ?: throw NotFoundException("element $id not found")
+        Elements.update({ Elements.id eq id }) { row ->
+            req.slug?.let { row[slug] = it }
+            req.description?.let { row[description] = it }
+            req.kind?.let { row[kind] = it.name }
+            req.status?.let { row[status] = it.name }
+        }
+        getElement(id)
+    }
+
+    fun archiveElement(id: String): ElementDto =
+        updateElement(id, UpdateElementRequest(status = ElementStatus.ARCHIVED))
+
+    // ---- Locators -----------------------------------------------------------
+
+    fun addLocator(elementId: String, req: CreateLocatorRequest): LocatorDto = tx {
+        Elements.selectAll().where { Elements.id eq elementId }.firstOrNull()
+            ?: throw NotFoundException("element $elementId not found")
+        val id = newId("loc")
+        Locators.insert {
+            it[Locators.id] = id
+            it[Locators.elementId] = elementId
+            it[strategy] = req.strategy.name
+            it[value] = req.value
+            it[priority] = req.priority
+            it[successCount] = 0
+            it[failureCount] = 0
+        }
+        LocatorDto(id, req.strategy, req.value, req.priority)
+    }
+
+    fun updateLocator(id: String, req: UpdateLocatorRequest): LocatorDto = tx {
+        val row = Locators.selectAll().where { Locators.id eq id }.firstOrNull()
+            ?: throw NotFoundException("locator $id not found")
+        Locators.update({ Locators.id eq id }) { r ->
+            req.value?.let { r[value] = it }
+            req.priority?.let { r[priority] = it }
+        }
+        Locators.selectAll().where { Locators.id eq id }.first().toLocatorDto()
+    }
+
+    fun deleteLocator(id: String) = tx {
+        val deleted = Locators.deleteWhere { Locators.id eq id }
+        if (deleted == 0) throw NotFoundException("locator $id not found")
+    }
+
+    // ---- Snapshot ingest ----------------------------------------------------
+
+    /**
+     * Ingest a crawler snapshot: dedup by (appVersion, fingerprint). If the view already
+     * exists, its blobs are refreshed but its curated slug/description/elements are left
+     * intact (the crawler must not clobber manual naming). New views arrive unnamed.
+     */
+    fun ingestSnapshot(
+        appVersionId: String,
+        manifest: SnapshotManifest,
+        screenshotBlob: String?,
+        pageSourceBlob: String?,
+    ): SnapshotResult = tx {
+        getVersionRowOrThrow(appVersionId)
+        val existing = Views.selectAll()
+            .where { (Views.appVersionId eq appVersionId) and (Views.fingerprint eq manifest.fingerprint) }
+            .firstOrNull()
+
+        if (existing != null) {
+            val viewId = existing[Views.id]
+            Views.update({ Views.id eq viewId }) { row ->
+                screenshotBlob?.let { row[Views.screenshotBlob] = it }
+                pageSourceBlob?.let { row[Views.pageSourceBlob] = it }
+            }
+            return@tx SnapshotResult(viewId, created = false, fingerprint = manifest.fingerprint)
+        }
+
+        val viewId = newId("view")
+        Views.insert { row ->
+            row[Views.id] = viewId
+            row[Views.appVersionId] = appVersionId
+            row[slug] = manifest.suggestedSlug
+            row[description] = ""
+            row[fingerprint] = manifest.fingerprint
+            row[viewSource] = ViewSource.CRAWLER.name
+            row[status] = ViewStatus.ACTIVE.name
+            row[Views.screenshotBlob] = screenshotBlob
+            row[Views.pageSourceBlob] = pageSourceBlob
+            row[createdAt] = now()
+        }
+        manifest.elements.forEachIndexed { idx, el ->
+            val elementId = newId("el")
+            Elements.insert { row ->
+                row[Elements.id] = elementId
+                row[Elements.viewId] = viewId
+                row[slug] = "element_${idx + 1}"
+                row[description] = el.description
+                row[kind] = el.kind.name
+                row[bboxX] = el.boundingBox?.x
+                row[bboxY] = el.boundingBox?.y
+                row[bboxW] = el.boundingBox?.width
+                row[bboxH] = el.boundingBox?.height
+                row[status] = ElementStatus.ACTIVE.name
+                row[createdAt] = now()
+            }
+            el.locators.forEach { loc ->
+                Locators.insert { row ->
+                    row[Locators.id] = newId("loc")
+                    row[Locators.elementId] = elementId
+                    row[strategy] = loc.strategy.name
+                    row[value] = loc.value
+                    row[priority] = loc.priority
+                    row[successCount] = 0
+                    row[failureCount] = 0
+                }
+            }
+        }
+        SnapshotResult(viewId, created = true, fingerprint = manifest.fingerprint)
+    }
+
+    // ---- Curated read model (fingerprint + planner grounding) ---------------
+
+    fun activeRepo(appVersionId: String): List<RepoView> = tx {
+        Views.selectAll()
+            .where { (Views.appVersionId eq appVersionId) and (Views.status eq ViewStatus.ACTIVE.name) }
+            .map { viewRow ->
+                val viewId = viewRow[Views.id]
+                val viewSlug = viewRow[Views.slug]
+                val elements = Elements.selectAll()
+                    .where { (Elements.viewId eq viewId) and (Elements.status eq ElementStatus.ACTIVE.name) }
+                    .map { elRow ->
+                        val elSlug = elRow[Elements.slug]
+                        RepoElement(
+                            ref = "$viewSlug.$elSlug",
+                            slug = elSlug,
+                            description = elRow[Elements.description],
+                            kind = ElementKind.valueOf(elRow[Elements.kind]),
+                            locators = loadLocators(elRow[Elements.id]),
+                        )
+                    }
+                RepoView(
+                    slug = viewSlug,
+                    description = viewRow[Views.description],
+                    elements = elements,
+                )
+            }
+    }
+
+    fun repoFingerprint(appVersionId: String): String =
+        FingerprintService.fingerprint(activeRepo(appVersionId))
+
+    // ---- helpers ------------------------------------------------------------
+
+    private fun <T> tx(block: () -> T): T = transaction(db) { block() }
+
+    private fun getAppOrThrow(id: String) =
+        Apps.selectAll().where { Apps.id eq id }.firstOrNull()
+            ?: throw NotFoundException("app $id not found")
+
+    private fun getVersionRowOrThrow(id: String) =
+        AppVersions.selectAll().where { AppVersions.id eq id }.firstOrNull()
+            ?: throw NotFoundException("app version $id not found")
+
+    /** Kept in step with [listElements] so the count always matches the rows on screen. */
+    private fun countElements(viewId: String, includeArchived: Boolean = false): Int =
+        Elements.selectAll()
+            .where {
+                (Elements.viewId eq viewId).let { base ->
+                    if (includeArchived) base else base and (Elements.status eq ElementStatus.ACTIVE.name)
+                }
+            }
+            .count().toInt()
+
+    private fun loadLocators(elementId: String): List<LocatorDto> =
+        Locators.selectAll().where { Locators.elementId eq elementId }
+            .orderBy(Locators.priority to SortOrder.ASC)
+            .map { it.toLocatorDto() }
+
+    private fun ResultRow.toAppDto() = AppDto(this[Apps.id], this[Apps.name], this[Apps.platform])
+
+    private fun ResultRow.toVersionDto() =
+        AppVersionDto(this[AppVersions.id], this[AppVersions.appId], this[AppVersions.label])
+
+    private fun ResultRow.toViewDto(elementCount: Int) = ViewDto(
+        id = this[Views.id],
+        appVersionId = this[Views.appVersionId],
+        slug = this[Views.slug],
+        description = this[Views.description],
+        fingerprint = this[Views.fingerprint],
+        source = ViewSource.valueOf(this[Views.viewSource]),
+        status = ViewStatus.valueOf(this[Views.status]),
+        screenshotBlob = this[Views.screenshotBlob],
+        pageSourceBlob = this[Views.pageSourceBlob],
+        elementCount = elementCount,
+    )
+
+    private fun ResultRow.toElementDto(locators: List<LocatorDto>): ElementDto {
+        val bx = this[Elements.bboxX]
+        val by = this[Elements.bboxY]
+        val bw = this[Elements.bboxW]
+        val bh = this[Elements.bboxH]
+        val bbox = if (bx != null && by != null && bw != null && bh != null) BoundingBox(bx, by, bw, bh) else null
+        return ElementDto(
+            id = this[Elements.id],
+            viewId = this[Elements.viewId],
+            slug = this[Elements.slug],
+            description = this[Elements.description],
+            kind = ElementKind.valueOf(this[Elements.kind]),
+            boundingBox = bbox,
+            status = ElementStatus.valueOf(this[Elements.status]),
+            locators = locators,
+        )
+    }
+
+    private fun ResultRow.toLocatorDto() = LocatorDto(
+        id = this[Locators.id],
+        strategy = LocatorStrategy.valueOf(this[Locators.strategy]),
+        value = this[Locators.value],
+        priority = this[Locators.priority],
+        successCount = this[Locators.successCount],
+        failureCount = this[Locators.failureCount],
+    )
+
+    companion object {
+        fun newId(prefix: String): String = "${prefix}_" + UUID.randomUUID().toString().replace("-", "").take(24)
+        private fun now(): Long = System.currentTimeMillis()
+    }
+}

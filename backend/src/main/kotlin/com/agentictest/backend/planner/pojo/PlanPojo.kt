@@ -1,0 +1,81 @@
+package com.agentictest.backend.planner.pojo
+
+import com.agentictest.model.Action
+import com.agentictest.model.AssertionKind
+import com.fasterxml.jackson.annotation.JsonClassDescription
+import com.fasterxml.jackson.annotation.JsonPropertyDescription
+
+/**
+ * Jackson mirror of the Plan JSON DSL, used only as the structured-output target of the
+ * Anthropic call: the SDK derives the JSON schema from this class, so the
+ * [JsonPropertyDescription] text below *is* the DSL spec as expressed to Claude.
+ *
+ * The canonical types live in `:core-model` ([com.agentictest.model.Plan]); the backend maps
+ * POJO -> DTO in [com.agentictest.backend.planner.AnthropicClaudeClient]. Kept separate so
+ * `:core-model` stays free of Jackson and the wire contract is not driven by prompt wording.
+ *
+ * Fields are nullable `var`s with a no-arg constructor because Jackson instantiates and
+ * populates them reflectively.
+ */
+@JsonClassDescription("A deterministic UI test plan: an ordered list of executable steps.")
+class PlanPojo {
+    @JsonPropertyDescription(
+        "The ordered steps to execute. One step per discrete instruction, in the order given.",
+    )
+    var steps: List<PlanStepPojo>? = null
+}
+
+@JsonClassDescription("A single executable step of the plan.")
+class PlanStepPojo {
+    @JsonPropertyDescription("Stable step id, sequential: 's1', 's2', 's3', ...")
+    var id: String? = null
+
+    @JsonPropertyDescription("Short human-readable summary of what this step does, e.g. 'enter username'.")
+    var description: String? = null
+
+    @JsonPropertyDescription(
+        "The action to perform. TAP, TYPE_TEXT, CLEAR_TEXT, SCROLL_TO, SWIPE, PRESS_BACK, " +
+            "HIDE_KEYBOARD, WAIT_FOR_VIEW, or ASSERT.",
+    )
+    var action: Action = Action.TAP
+
+    @JsonPropertyDescription(
+        "The element this step acts on. MUST be an exact `view.element` slug from the ELEMENT " +
+            "REPOSITORY; never invent one. Omit for PRESS_BACK, HIDE_KEYBOARD, and ASSERT " +
+            "(ASSERT carries its own target inside `assertion`).",
+    )
+    var targetElementRef: String? = null
+
+    @JsonPropertyDescription(
+        "The literal text to type. Required for TYPE_TEXT, omitted otherwise. Use the exact " +
+            "value quoted in the test steps.",
+    )
+    var inputData: String? = null
+
+    @JsonPropertyDescription("The check to perform. Required for ASSERT, omitted otherwise.")
+    var assertion: AssertionPojo? = null
+
+    @JsonPropertyDescription(
+        "Slug of the view the app should be on after this step. Set it on navigation steps when " +
+            "the repository makes the destination clear; omit otherwise.",
+    )
+    var expectedViewAfter: String? = null
+}
+
+@JsonClassDescription("The check performed by an ASSERT step.")
+class AssertionPojo {
+    @JsonPropertyDescription(
+        "What to check: VISIBLE, NOT_VISIBLE, TEXT_EQUALS, TEXT_CONTAINS, or ENABLED.",
+    )
+    var kind: AssertionKind = AssertionKind.VISIBLE
+
+    @JsonPropertyDescription(
+        "The element to check. MUST be an exact `view.element` slug from the ELEMENT REPOSITORY.",
+    )
+    var targetElementRef: String? = null
+
+    @JsonPropertyDescription(
+        "The expected text. Required for TEXT_EQUALS and TEXT_CONTAINS, omitted for the others.",
+    )
+    var expected: String? = null
+}
