@@ -1,0 +1,14 @@
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local backend state (SQLite db + blob store)
+data/
+
+.DS_Store
+.idea/
+*.iml
+.kotlin/
+
+node_modules/
+dist/
