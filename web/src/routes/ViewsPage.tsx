@@ -1,10 +1,16 @@
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { blobUrl } from "../api/client";
 import { useApps, useVersions, useViews } from "../api/hooks";
+import { CapturePanel } from "../components/CapturePanel";
+import { NewAppDialog } from "../components/NewAppDialog";
+import { NewVersionDialog } from "../components/NewVersionDialog";
 import { Rail } from "../components/Rail";
 
 export function ViewsPage() {
   const [params, setParams] = useSearchParams();
+  const [newAppOpen, setNewAppOpen] = useState(false);
+  const [newVersionOpen, setNewVersionOpen] = useState(false);
   const apps = useApps();
   const appId = params.get("app") ?? apps.data?.[0]?.id;
 
@@ -39,6 +45,10 @@ export function ViewsPage() {
           {apps.data?.length === 0 && <option value="">no apps</option>}
         </select>
 
+        <button type="button" className="btn btn--rail" onClick={() => setNewAppOpen(true)}>
+          + app
+        </button>
+
         <select
           className="picker"
           aria-label="App version"
@@ -53,20 +63,51 @@ export function ViewsPage() {
           ))}
           {versions.data?.length === 0 && <option value="">no versions</option>}
         </select>
+
+        <button
+          type="button"
+          className="btn btn--rail"
+          disabled={!appId}
+          onClick={() => setNewVersionOpen(true)}
+        >
+          + version
+        </button>
       </Rail>
+
+      <NewAppDialog
+        open={newAppOpen}
+        onClose={() => setNewAppOpen(false)}
+        onCreated={(app) => select("app", app.id)}
+      />
+
+      <NewVersionDialog
+        open={newVersionOpen}
+        appId={appId}
+        onClose={() => setNewVersionOpen(false)}
+        onCreated={(version) => select("version", version.id)}
+      />
 
       <main className="page">
         {apps.isError && <p className="status status--error">Can't reach the backend on /api. Is it running?</p>}
 
         {apps.data?.length === 0 && (
           <p className="hint">
-            No apps yet. Create one with <span className="mono">POST /api/apps</span>, then capture a screen
-            with <span className="mono">crawl snapshot</span>.
+            No apps yet. Add one with <span className="mono">+ app</span> above, then add a
+            version to capture screens into.
+          </p>
+        )}
+
+        {appId && versions.data?.length === 0 && (
+          <p className="hint">
+            This app has no versions yet. Add one with <span className="mono">+ version</span> above —
+            captured screens belong to a version.
           </p>
         )}
 
         {versionId && (
           <>
+            <CapturePanel versionId={versionId} />
+
             <div className="page__head">
               <h1 className="eyebrow">Views</h1>
               <span className="count">{views.data?.length ?? 0}</span>
@@ -77,8 +118,8 @@ export function ViewsPage() {
 
             {views.data?.length === 0 && (
               <p className="hint">
-                No views captured for this version. Run <span className="mono">crawl snapshot</span> against a
-                running app to add one.
+                No views captured for this version. Start a device session above and capture a
+                screen, or run <span className="mono">crawl snapshot</span> against a running app.
               </p>
             )}
 

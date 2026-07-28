@@ -9,13 +9,16 @@ import { ScreenshotCanvas } from "../components/ScreenshotCanvas";
 export function ViewDetailPage() {
   const { viewId } = useParams<{ viewId: string }>();
   const view = useView(viewId);
-  const elements = useElements(viewId);
+  // One request for both sections; partitioned below. Fetching them separately
+  // would let the two lists disagree mid-flight.
+  const elements = useElements(viewId, true);
   const updateView = useUpdateView(viewId!);
   const updateElement = useUpdateElement(viewId!);
 
   // The one piece of cross-component state: which element is under inspection.
   // Hovering the table lights up its box, and hovering a box lights up its row.
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [showIgnored, setShowIgnored] = useState(false);
 
   if (view.isLoading) {
     return (
@@ -40,6 +43,14 @@ export function ViewDetailPage() {
   const data = view.data;
   const items = elements.data ?? [];
 
+  // The backend serializes with encodeDefaults=false, so an ACTIVE element carries
+  // no `status` field at all — the default is load-bearing, not defensive.
+  const active = items.filter((element) => (element.status ?? "ACTIVE") === "ACTIVE");
+  const ignored = items.filter((element) => (element.status ?? "ACTIVE") === "ARCHIVED");
+
+  const setIgnored = (id: string, next: boolean) =>
+    updateElement.mutateAsync({ id, status: next ? "ARCHIVED" : "ACTIVE" });
+
   return (
     <>
       <Rail>
@@ -54,7 +65,8 @@ export function ViewDetailPage() {
         <div className="detail__canvas">
           <ScreenshotCanvas
             screenshotBlob={data.screenshotBlob}
-            elements={items}
+            elements={active}
+            ignoredElements={ignored}
             activeId={activeId}
             onActiveChange={setActiveId}
           />
@@ -105,7 +117,9 @@ export function ViewDetailPage() {
           <section className="elements">
             <div className="elements__head">
               <h2 className="eyebrow">Elements</h2>
-              <span className="count">{items.length}</span>
+              {/* Active only — this is what the planner can ground against, and it
+                  matches the backend's ViewDto.elementCount. */}
+              <span className="count">{active.length}</span>
             </div>
 
             {elements.isLoading && <p className="status">Loading elements…</p>}
@@ -113,14 +127,52 @@ export function ViewDetailPage() {
 
             {elements.data && (
               <ElementList
-                elements={items}
+                elements={active}
                 activeId={activeId}
                 onActiveChange={setActiveId}
                 onRename={(id, slug) => updateElement.mutateAsync({ id, slug })}
                 onDescribe={(id, description) => updateElement.mutateAsync({ id, description })}
+                onSetIgnored={setIgnored}
               />
             )}
           </section>
+
+          {ignored.length > 0 && (
+            <section className="elements elements--ignored">
+              <button
+                type="button"
+                className="elements__head elements__toggle"
+                aria-expanded={showIgnored}
+                onClick={() => setShowIgnored(!showIgnored)}
+              >
+                <span className="elements__caret" aria-hidden="true">
+                  {showIgnored ? "▾" : "▸"}
+                </span>
+                <h2 className="eyebrow">Ignored</h2>
+                <span className="count">{ignored.length}</span>
+              </button>
+
+              {showIgnored && (
+                <>
+                  {/* Saying what ignoring actually does is what makes it feel
+                      reversible rather than destructive. */}
+                  <p className="hint elements__note">
+                    Hidden from the canvas and from planner grounding. Still stored, and
+                    restorable at any time.
+                  </p>
+                  <ElementList
+                    elements={ignored}
+                    activeId={activeId}
+                    onActiveChange={setActiveId}
+                    onRename={(id, slug) => updateElement.mutateAsync({ id, slug })}
+                    onDescribe={(id, description) => updateElement.mutateAsync({ id, description })}
+                    ignored
+                    onSetIgnored={setIgnored}
+                  />
+                </>
+              )}
+            </section>
+          )}
         </div>
       </main>
     </>

@@ -26,6 +26,10 @@ export type LocatorStrategy =
 
 export type ViewSource = "CRAWLER" | "MANUAL";
 export type ViewStatus = "ACTIVE" | "ARCHIVED";
+/**
+ * `ARCHIVED` is what the UI calls **Ignored**: hidden from the element list, the
+ * screenshot canvas and planner grounding, but still stored and restorable.
+ */
 export type ElementStatus = "ACTIVE" | "ARCHIVED";
 
 export interface BoundingBox {
@@ -41,10 +45,48 @@ export interface App {
   platform: string;
 }
 
+/** `platform` has a Kotlin default of "android", but we always send it explicitly. */
+export interface CreateAppRequest {
+  name: string;
+  platform: string;
+}
+
 export interface AppVersion {
   id: string;
   appId: string;
   label: string;
+}
+
+export interface CreateAppVersionRequest {
+  label: string;
+}
+
+/**
+ * A live Appium session the backend holds open while the operator drives the app by
+ * hand. Process-scoped on the server — a backend restart drops it.
+ */
+export interface DeviceSession {
+  id: string;
+  appVersionId: string;
+  appiumUrl: string;
+  platformName: string;
+  deviceName?: string | null;
+  createdAt: number;
+  lastUsedAt: number;
+  captureCount?: number;
+}
+
+export interface CreateDeviceSessionRequest {
+  appVersionId: string;
+  appiumUrl?: string;
+  appPackage?: string | null;
+  appActivity?: string | null;
+}
+
+export interface SnapshotResult {
+  viewId: string;
+  created: boolean;
+  fingerprint: string;
 }
 
 export interface Locator {

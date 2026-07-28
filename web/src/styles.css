@@ -163,6 +163,144 @@ button {
   color: var(--muted);
 }
 
+.picker--block {
+  width: 100%;
+}
+
+/* --- buttons ------------------------------------------------------------ */
+
+.btn {
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--signal);
+}
+
+.btn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.btn--rail {
+  color: var(--muted);
+}
+
+.btn--rail:hover {
+  color: var(--text);
+}
+
+.btn--primary {
+  border-color: var(--signal);
+  background: var(--signal-dim);
+}
+
+.btn--primary:disabled {
+  border-color: var(--line);
+  background: var(--panel-raised);
+}
+
+.btn--quiet {
+  background: transparent;
+  color: var(--muted);
+}
+
+.btn--quiet:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* --- capture panel ------------------------------------------------------ */
+
+/* The live-device strip: one row of controls that reads as instrumentation
+   attached to the grid below, not a card floating above it. */
+.capture {
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line);
+  background: var(--panel);
+  border-radius: 2px;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.capture--live {
+  border-left-color: var(--ok);
+}
+
+.capture__row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.capture__idle,
+.capture__live {
+  font-size: 0.8125rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.capture__idle {
+  color: var(--muted);
+}
+
+.capture__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.capture__slug {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.capture__options {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.capture__option {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.capture__option .inline__input {
+  width: 100%;
+}
+
+.capture__msg {
+  margin: 0.55rem 0 0;
+  font-size: 0.8125rem;
+  padding: 0;
+}
+
+.capture__ok {
+  color: var(--ok);
+  font-size: 0.75rem;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 .back {
   font-family: var(--mono);
   font-size: 0.8125rem;
@@ -344,6 +482,13 @@ button {
   z-index: 2;
 }
 
+/* An ignored element's box is only drawn while it is hovered, so it is by
+   definition the one under inspection — signal is correct here. Dashing it is what
+   says "this one is excluded from the repository". */
+.box--ignored {
+  border-style: dashed;
+}
+
 /* The coordinate readout: the measuring-tool moment, shown only for the
    element under inspection so the canvas never turns into a wall of numbers. */
 .box__readout {
@@ -400,6 +545,57 @@ button {
   display: flex;
   align-items: baseline;
   gap: 0.6rem;
+}
+
+.element__action {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  padding: 0.1rem 0.35rem;
+}
+
+/* --- ignored elements ---------------------------------------------------- */
+
+/* Quieter, not coloured: --signal stays reserved for the element under
+   inspection, so an ignored row must recede rather than compete. */
+.elements--ignored {
+  margin-top: 1.75rem;
+  border-left: 1px solid var(--line);
+  padding-left: 0.7rem;
+}
+
+.elements__toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.elements__caret {
+  font-family: var(--mono);
+  font-size: 0.625rem;
+  color: var(--muted);
+}
+
+.elements__toggle:hover .eyebrow {
+  color: var(--text);
+}
+
+.elements__note {
+  margin: 0 0 0.75rem;
+}
+
+.element--ignored {
+  color: var(--muted);
+}
+
+.element--ignored .element__kind {
+  border-style: dashed;
 }
 
 .element__kind {
@@ -506,6 +702,50 @@ button {
 
 .inline__state--error {
   color: var(--signal);
+}
+
+/* --- dialog ------------------------------------------------------------- */
+
+.dialog {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0;
+  width: min(24rem, calc(100vw - 2rem));
+}
+
+.dialog::backdrop {
+  background: rgba(6, 8, 12, 0.65);
+}
+
+.dialog__body {
+  padding: var(--gutter);
+}
+
+/* `.field` is a <label> here, so it needs the block box the detail panel's
+   divs get for free. */
+.dialog__body .field {
+  display: block;
+}
+
+.dialog__body .field:first-of-type {
+  margin-top: 1rem;
+}
+
+.dialog__body .inline__input {
+  width: 100%;
+}
+
+.dialog__error {
+  padding: 0.6rem 0 0;
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
 }
 
 /* --- responsive --------------------------------------------------------- */

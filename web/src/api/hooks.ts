@@ -3,7 +3,12 @@ import { api } from "./client";
 import type {
   App,
   AppVersion,
+  CreateAppRequest,
+  CreateAppVersionRequest,
+  CreateDeviceSessionRequest,
+  DeviceSession,
   Element,
+  SnapshotResult,
   UpdateElementRequest,
   UpdateViewRequest,
   View,
@@ -14,7 +19,10 @@ export const keys = {
   versions: (appId: string) => ["versions", appId] as const,
   views: (versionId: string) => ["views", versionId] as const,
   view: (viewId: string) => ["view", viewId] as const,
-  elements: (viewId: string) => ["elements", viewId] as const,
+  // The archived variant is a different response for the same view, so the flag has
+  // to be in the key. Invalidate with the ["elements", viewId] prefix to hit both.
+  elements: (viewId: string, includeArchived = false) => ["elements", viewId, includeArchived] as const,
+  deviceSessions: ["device-sessions"] as const,
 };
 
 export function useApps() {
@@ -45,11 +53,91 @@ export function useView(viewId: string | undefined) {
   });
 }
 
-export function useElements(viewId: string | undefined) {
+/**
+ * `includeArchived` returns ignored elements alongside active ones, so the detail page
+ * can render both sections from a single request and partition them client-side.
+ */
+export function useElements(viewId: string | undefined, includeArchived = false) {
   return useQuery({
-    queryKey: keys.elements(viewId ?? ""),
-    queryFn: () => api.get<Element[]>(`/api/views/${viewId}/elements`),
+    queryKey: keys.elements(viewId ?? "", includeArchived),
+    queryFn: () =>
+      api.get<Element[]>(
+        `/api/views/${viewId}/elements${includeArchived ? "?includeArchived=true" : ""}`,
+      ),
     enabled: Boolean(viewId),
+  });
+}
+
+/**
+ * The backend keys apps by name, so posting an existing name returns that app
+ * rather than failing — creating a duplicate is a no-op, not an error.
+ */
+export function useCreateApp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAppRequest) => api.post<App>("/api/apps", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.apps });
+    },
+  });
+}
+
+export function useCreateVersion(appId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAppVersionRequest) =>
+      api.post<AppVersion>(`/api/apps/${appId}/versions`, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.versions(appId ?? "") });
+    },
+  });
+}
+
+// --- interactive device sessions ------------------------------------------
+
+/**
+ * Sessions live in the backend's memory, so the server is the only source of truth
+ * for whether one is still open — hence a query rather than local state.
+ */
+export function useDeviceSessions() {
+  return useQuery({
+    queryKey: keys.deviceSessions,
+    queryFn: () => api.get<DeviceSession[]>("/api/device-sessions"),
+  });
+}
+
+export function useStartDeviceSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateDeviceSessionRequest) =>
+      api.post<DeviceSession>("/api/device-sessions", body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.deviceSessions });
+    },
+  });
+}
+
+/** A capture may create a view or dedup into an existing one; either way the grid changes. */
+export function useCaptureView(sessionId: string | undefined, versionId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (suggestedSlug: string) =>
+      api.post<SnapshotResult>(`/api/device-sessions/${sessionId}/capture`, { suggestedSlug }),
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: keys.views(versionId ?? "") });
+      void queryClient.invalidateQueries({ queryKey: keys.view(result.viewId) });
+      void queryClient.invalidateQueries({ queryKey: keys.deviceSessions });
+    },
+  });
+}
+
+export function useEndDeviceSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (sessionId: string) => api.del(`/api/device-sessions/${sessionId}`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: keys.deviceSessions });
+    },
   });
 }
 
@@ -71,7 +159,12 @@ export function useUpdateElement(viewId: string) {
     mutationFn: ({ id, ...body }: UpdateElementRequest & { id: string }) =>
       api.patch<Element>(`/api/elements/${id}`, body),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.elements(viewId) });
+      // Prefix match, so both the plain and includeArchived listings refresh.
+      void queryClient.invalidateQueries({ queryKey: ["elements", viewId] });
+      // A status change moves an element in or out of the backend's ACTIVE count,
+      // which the view detail and the views grid both display.
+      void queryClient.invalidateQueries({ queryKey: keys.view(viewId) });
+      void queryClient.invalidateQueries({ queryKey: ["views"] });
     },
   });
 }

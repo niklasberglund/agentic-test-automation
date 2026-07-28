@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { InlineEdit } from "./InlineEdit";
 import type { Element, LocatorStrategy } from "../api/types";
 
@@ -7,6 +8,9 @@ interface Props {
   onActiveChange: (id: string | null) => void;
   onRename: (id: string, slug: string) => Promise<unknown>;
   onDescribe: (id: string, description: string) => Promise<unknown>;
+  /** Renders the ignored variant: dimmed rows whose control restores instead of ignores. */
+  ignored?: boolean;
+  onSetIgnored: (id: string, ignored: boolean) => Promise<unknown>;
 }
 
 const STRATEGY_LABEL: Record<LocatorStrategy, string> = {
@@ -17,7 +21,15 @@ const STRATEGY_LABEL: Record<LocatorStrategy, string> = {
   CLASS_NAME: "class-name",
 };
 
-export function ElementList({ elements, activeId, onActiveChange, onRename, onDescribe }: Props) {
+export function ElementList({
+  elements,
+  activeId,
+  onActiveChange,
+  onRename,
+  onDescribe,
+  ignored = false,
+  onSetIgnored,
+}: Props) {
   if (elements.length === 0) {
     return <p className="hint">This view has no elements yet.</p>;
   }
@@ -27,7 +39,12 @@ export function ElementList({ elements, activeId, onActiveChange, onRename, onDe
       {elements.map((element) => (
         <div
           key={element.id}
-          className={`element${activeId === element.id ? " element--active" : ""}`}
+          className={
+            `element${activeId === element.id ? " element--active" : ""}` +
+            (ignored ? " element--ignored" : "")
+          }
+          // Ignored rows drive the highlight too: their box is drawn on the canvas
+          // only while hovered, which is how you find out where one actually sits.
           onMouseEnter={() => onActiveChange(element.id)}
           onMouseLeave={() => onActiveChange(null)}
         >
@@ -38,6 +55,11 @@ export function ElementList({ elements, activeId, onActiveChange, onRename, onDe
               placeholder="name this element"
               ariaLabel={`Element slug for ${element.slug || element.id}`}
               onSave={(slug) => onRename(element.id, slug)}
+            />
+            <IgnoreToggle
+              name={element.slug || element.id}
+              ignored={ignored}
+              onToggle={() => onSetIgnored(element.id, !ignored)}
             />
           </div>
 
@@ -73,5 +95,59 @@ export function ElementList({ elements, activeId, onActiveChange, onRename, onDe
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * Follows the InlineEdit contract: await the promise, no optimistic reordering. The
+ * row moves between sections when the refetch lands, which reads as a real state
+ * change rather than a flicker.
+ *
+ * Clicking this while a slug field is dirty blurs the input first, so InlineEdit's
+ * commit fires and then this does — two partial PATCHes to different fields of the
+ * same element, both of which land. Don't "fix" that with onMouseDown.
+ */
+function IgnoreToggle({
+  name,
+  ignored,
+  onToggle,
+}: {
+  name: string;
+  ignored: boolean;
+  onToggle: () => Promise<unknown>;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function click() {
+    setPending(true);
+    setError(null);
+    try {
+      await onToggle();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const verb = ignored ? "restore" : "ignore";
+  return (
+    <>
+      {error && (
+        <span className="inline__state inline__state--error" role="alert">
+          {error}
+        </span>
+      )}
+      <button
+        type="button"
+        className="btn btn--quiet element__action"
+        disabled={pending}
+        aria-label={`${verb} ${name}`}
+        onClick={click}
+      >
+        {pending ? `${verb.slice(0, -1)}ing…` : verb}
+      </button>
+    </>
   );
 }
