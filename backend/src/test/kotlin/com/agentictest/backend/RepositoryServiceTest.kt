@@ -56,6 +56,52 @@ class RepositoryServiceTest {
         assertNotEquals(before, after)
     }
 
+    /**
+     * The invariant the web UI's "ignore" feature rests on: curation must survive the
+     * next capture of the same screen. It holds because `ingestSnapshot`'s dedup branch
+     * only refreshes the blobs — if that branch ever grows an element-refresh step,
+     * ignored elements would silently come back and this test is what catches it.
+     */
+    @Test
+    fun `archiving survives a re-capture of the same view`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        val ignored = rig.repo.listElements(view.viewId).first()
+        rig.repo.archiveElement(ignored.id)
+
+        val again = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), "shot2", "src2")
+
+        assertFalse(again.created, "same fingerprint must dedup, not create a second view")
+        assertEquals(view.viewId, again.viewId)
+        assertEquals(ElementStatus.ARCHIVED, rig.repo.getElement(ignored.id).status)
+        assertEquals(1, rig.repo.listElements(view.viewId).size, "the ignored element must stay ignored")
+        assertEquals(2, rig.repo.listElements(view.viewId, includeArchived = true).size, "and must not be duplicated")
+    }
+
+    @Test
+    fun `repo fingerprint changes when an element is archived`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        val before = rig.repo.repoFingerprint(version.id)
+        val ignored = rig.repo.listElements(view.viewId).first()
+        rig.repo.archiveElement(ignored.id)
+        val after = rig.repo.repoFingerprint(version.id)
+
+        // A changed fingerprint is what busts the plan cache, so ignoring an element
+        // forces the next resolve to re-plan against the reduced repo.
+        assertNotEquals(before, after)
+
+        // ...and restoring it puts the repo back exactly where it was.
+        rig.repo.updateElement(ignored.id, UpdateElementRequest(status = ElementStatus.ACTIVE))
+        assertEquals(before, rig.repo.repoFingerprint(version.id))
+    }
+
     @Test
     fun `archived elements drop out of the curated repo`() {
         val rig = TestRig()
