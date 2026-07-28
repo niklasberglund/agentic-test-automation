@@ -47,12 +47,22 @@ object UiHierarchyParser {
         return out
     }
 
+    /**
+     * Two dialects reach here and both must parse:
+     *   - `uiautomator dump` names every element `<node class="android.widget.Button">`
+     *   - Appium's uiautomator2 driver names it after the widget class itself,
+     *     `<android.widget.Button class="android.widget.Button">`
+     *
+     * Matching on the tag name would silently drop the entire Appium hierarchy — an
+     * empty element list and the fingerprint of the empty string, which reads as a
+     * successful capture of nothing. So every child element counts as a node.
+     */
     private fun walk(element: Element, depth: Int, parent: UiNode?, out: MutableList<UiNode>) {
         val children = element.childNodes
         var siblingIndex = 0
         for (i in 0 until children.length) {
             val child = children.item(i)
-            if (child is Element && child.tagName == "node") {
+            if (child is Element) {
                 val node = child.toUiNode(depth, siblingIndex, parent)
                 out += node
                 walk(child, depth + 1, node, out)
@@ -62,7 +72,9 @@ object UiHierarchyParser {
     }
 
     private fun Element.toUiNode(depth: Int, siblingIndex: Int, parent: UiNode?) = UiNode(
-        className = attr("class"),
+        // The class attribute is authoritative where present; the tag name is the
+        // fallback for hierarchies that only encode the class there.
+        className = attr("class").ifEmpty { tagName },
         resourceId = attr("resource-id"),
         contentDesc = attr("content-desc"),
         text = attr("text"),

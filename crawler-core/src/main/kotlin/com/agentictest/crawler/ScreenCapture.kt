@@ -30,10 +30,41 @@ object ScreenCapture {
         )
     }
 
-    /** A node is worth capturing if it is actionable or carries a label. */
+    /**
+     * A node is worth capturing if it is actionable or carries a label — except when it
+     * is only the label *of* something actionable, in which case the actionable ancestor
+     * already represents it. See [isRedundantLabel].
+     */
     private fun UiNode.isInteresting(): Boolean =
-        clickable || isEditable || checkable || scrollable ||
-            contentDesc.isNotBlank() || text.isNotBlank()
+        if (isActionable) true else (contentDesc.isNotBlank() || text.isNotBlank()) && !isRedundantLabel()
+
+    private val UiNode.isActionable: Boolean
+        get() = clickable || isEditable || checkable || scrollable
+
+    /**
+     * The button-label problem: a `Button` or clickable container holding a `TextView`
+     * yields two elements for one tappable thing, and the inner one cannot be tapped.
+     * A single real screen produced 169 elements this way.
+     *
+     * A non-actionable labelled node is redundant when a clickable ancestor already
+     * carries a label of its own — the ancestor is both the thing you tap and the thing
+     * you can name, so the child adds nothing.
+     *
+     * The ancestor-has-its-own-label condition is the safety catch: when a clickable
+     * container is unlabelled, its child's text is the *only* way to identify it, so
+     * both are kept. Free-standing text with no clickable ancestor is never dropped
+     * either — headings, values and error messages are legitimate assertion targets.
+     */
+    private fun UiNode.isRedundantLabel(): Boolean {
+        var ancestor = parent
+        while (ancestor != null) {
+            if (ancestor.clickable) {
+                return ancestor.contentDesc.isNotBlank() || ancestor.text.isNotBlank()
+            }
+            ancestor = ancestor.parent
+        }
+        return false
+    }
 
     private fun UiNode.guessKind(): ElementKind = when {
         isEditable -> ElementKind.INPUT

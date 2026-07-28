@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!--
+  The button-label problem and its safety catch, side by side.
+
+  1. labelled_row   - clickable AND content-desc'd, wrapping a TextView. The TextView
+                      is redundant: you tap the row, and the row can be named.
+  2. unlabelled_row - clickable with NO label of its own. Its child TextView carries
+                      the only human-readable identity, so BOTH must survive.
+  3. page_title     - free-standing text under a plain container. Not a label of
+                      anything tappable; a legitimate assertion target.
+-->
+<hierarchy rotation="0">
+  <node index="0" text="" class="android.widget.FrameLayout" package="com.demo" content-desc="" resource-id="" clickable="false" checkable="false" enabled="true" scrollable="false" password="false" bounds="[0,0][1080,2400]">
+    <node index="0" text="Your orders" class="android.widget.TextView" package="com.demo" content-desc="" resource-id="com.demo:id/page_title" clickable="false" checkable="false" enabled="true" scrollable="false" password="false" bounds="[40,100][600,160]"/>
+
+    <node index="1" text="" class="android.view.ViewGroup" package="com.demo" content-desc="Open settings" resource-id="com.demo:id/labelled_row" clickable="true" checkable="false" enabled="true" scrollable="false" password="false" bounds="[0,200][1080,320]">
+      <node index="0" text="Settings" class="android.widget.TextView" package="com.demo" content-desc="" resource-id="com.demo:id/labelled_row_text" clickable="false" checkable="false" enabled="true" scrollable="false" password="false" bounds="[40,230][500,290]"/>
+    </node>
+
+    <node index="2" text="" class="android.view.ViewGroup" package="com.demo" content-desc="" resource-id="com.demo:id/unlabelled_row" clickable="true" checkable="false" enabled="true" scrollable="false" password="false" bounds="[0,340][1080,460]">
+      <node index="0" text="Payment methods" class="android.widget.TextView" package="com.demo" content-desc="" resource-id="com.demo:id/unlabelled_row_text" clickable="false" checkable="false" enabled="true" scrollable="false" password="false" bounds="[40,370][620,430]"/>
+    </node>
+
+    <node index="3" text="SUBMIT" class="android.widget.Button" package="com.demo" content-desc="Submit order" resource-id="com.demo:id/submit" clickable="true" checkable="false" enabled="true" scrollable="false" password="false" bounds="[40,500][1040,620]">
+      <node index="0" text="SUBMIT" class="android.widget.TextView" package="com.demo" content-desc="" resource-id="" clickable="false" checkable="false" enabled="true" scrollable="false" password="false" bounds="[400,530][680,590]"/>
+    </node>
+
+    <node index="4" text="" class="android.view.ViewGroup" package="com.demo" content-desc="Toggle notifications" resource-id="com.demo:id/notify_row" clickable="true" checkable="false" enabled="true" scrollable="false" password="false" bounds="[0,700][1080,820]">
+      <node index="0" text="Notifications" class="android.widget.TextView" package="com.demo" content-desc="" resource-id="com.demo:id/notify_label" clickable="false" checkable="false" enabled="true" scrollable="false" password="false" bounds="[40,730][500,790]"/>
+      <node index="1" text="" class="android.widget.CheckBox" package="com.demo" content-desc="" resource-id="com.demo:id/notify_toggle" clickable="false" checkable="true" enabled="true" scrollable="false" password="false" bounds="[900,730][1000,790]"/>
+    </node>
+  </node>
+</hierarchy>
