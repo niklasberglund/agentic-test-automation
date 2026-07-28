@@ -544,6 +544,32 @@ button {
   box-shadow: inset 2px 0 0 var(--signal);
 }
 
+/* The answer to "which row is the box I just clicked?". Slow on purpose — it has to
+   still be going when the smooth scroll finishes, or you arrive after the answer.
+   It swells past --signal-dim and decays back, so it reads as a different event from
+   the steady tint of .element--active (which the click leaves behind). */
+@keyframes element-flash {
+  0% {
+    background-color: transparent;
+    box-shadow: inset 2px 0 0 var(--signal);
+  }
+  /* Early, so the swell still rises fast and only the decay stretches — a slow rise
+     would read as a fade-in rather than a flash. */
+  8% {
+    background-color: rgba(255, 122, 61, 0.28);
+    box-shadow: inset 3px 0 0 var(--signal);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 2px 0 0 var(--signal);
+  }
+}
+
+/* Duration is mirrored by FLASH_MS in ElementList.tsx, which removes the class. */
+.element--flash {
+  animation: element-flash 2800ms ease-out;
+}
+
 .element__head {
   display: flex;
   align-items: baseline;
@@ -771,5 +797,12 @@ button {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* Not just "no animation": the reveal still has to answer which row it landed on,
+     so the flash becomes a steady tint that the class removal takes away. */
+  .element--flash {
+    animation: none !important;
+    background-color: var(--signal-dim);
   }
 }

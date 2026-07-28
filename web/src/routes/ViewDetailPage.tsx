@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useElements, useUpdateElement, useUpdateView, useView } from "../api/hooks";
-import { ElementList } from "../components/ElementList";
+import { ElementList, type Reveal } from "../components/ElementList";
 import { InlineEdit } from "../components/InlineEdit";
 import { Rail } from "../components/Rail";
 import { ScreenshotCanvas } from "../components/ScreenshotCanvas";
@@ -19,6 +19,10 @@ export function ViewDetailPage() {
   // Hovering the table lights up its box, and hovering a box lights up its row.
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showIgnored, setShowIgnored] = useState(false);
+  // Clicking a box on the canvas reveals its row. Hovering can't do this: the pointer
+  // sweeps across boxes on the way anywhere, and the list would scroll out from under
+  // you the whole time.
+  const [reveal, setReveal] = useState<Reveal | null>(null);
 
   if (view.isLoading) {
     return (
@@ -48,6 +52,14 @@ export function ViewDetailPage() {
   const active = items.filter((element) => (element.status ?? "ACTIVE") === "ACTIVE");
   const ignored = items.filter((element) => (element.status ?? "ACTIVE") === "ARCHIVED");
 
+  // An ignored element's row lives in a section that is collapsed by default, so
+  // revealing it has to open that section first — otherwise the click does nothing
+  // visible and reads as broken.
+  const revealElement = (id: string) => {
+    if (ignored.some((element) => element.id === id)) setShowIgnored(true);
+    setReveal((previous) => ({ id, nonce: (previous?.nonce ?? 0) + 1 }));
+  };
+
   const setIgnored = (id: string, next: boolean) =>
     updateElement.mutateAsync({ id, status: next ? "ARCHIVED" : "ACTIVE" });
 
@@ -69,6 +81,7 @@ export function ViewDetailPage() {
             ignoredElements={ignored}
             activeId={activeId}
             onActiveChange={setActiveId}
+            onReveal={revealElement}
           />
         </div>
 
@@ -130,6 +143,7 @@ export function ViewDetailPage() {
                 elements={active}
                 activeId={activeId}
                 onActiveChange={setActiveId}
+                reveal={reveal}
                 onRename={(id, slug) => updateElement.mutateAsync({ id, slug })}
                 onDescribe={(id, description) => updateElement.mutateAsync({ id, description })}
                 onSetIgnored={setIgnored}
@@ -164,6 +178,7 @@ export function ViewDetailPage() {
                     elements={ignored}
                     activeId={activeId}
                     onActiveChange={setActiveId}
+                    reveal={reveal}
                     onRename={(id, slug) => updateElement.mutateAsync({ id, slug })}
                     onDescribe={(id, description) => updateElement.mutateAsync({ id, description })}
                     ignored

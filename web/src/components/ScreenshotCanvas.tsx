@@ -12,6 +12,8 @@ interface Props {
   ignoredElements?: Element[];
   activeId: string | null;
   onActiveChange: (id: string | null) => void;
+  /** Clicking a box asks the side panel to scroll that element's row into view. */
+  onReveal: (id: string) => void;
 }
 
 /**
@@ -26,6 +28,7 @@ export function ScreenshotCanvas({
   ignoredElements = [],
   activeId,
   onActiveChange,
+  onReveal,
 }: Props) {
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
 
@@ -103,6 +106,7 @@ export function ScreenshotCanvas({
                 `${element.slug}${ignored ? " (ignored)" : ""}, ` +
                 `${box.width} by ${box.height} pixels at ${box.x}, ${box.y}`
               }
+              onClick={() => onReveal(element.id)}
               onMouseEnter={() => onActiveChange(element.id)}
               onMouseLeave={() => onActiveChange(null)}
               onFocus={() => onActiveChange(element.id)}

@@ -1,11 +1,26 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { InlineEdit } from "./InlineEdit";
 import type { Element, LocatorStrategy } from "../api/types";
+
+/**
+ * A request to reveal one element's row. The nonce is what makes clicking the same
+ * box twice reveal it twice — the id alone wouldn't change, so the effect below
+ * would never re-run.
+ */
+export interface Reveal {
+  id: string;
+  nonce: number;
+}
+
+/** Kept in step with the `element-flash` keyframes in styles.css. */
+const FLASH_MS = 2800;
 
 interface Props {
   elements: Element[];
   activeId: string | null;
   onActiveChange: (id: string | null) => void;
+  /** Ignored by lists that don't contain the requested id, so both can take it. */
+  reveal?: Reveal | null;
   onRename: (id: string, slug: string) => Promise<unknown>;
   onDescribe: (id: string, description: string) => Promise<unknown>;
   /** Renders the ignored variant: dimmed rows whose control restores instead of ignores. */
@@ -25,11 +40,35 @@ export function ElementList({
   elements,
   activeId,
   onActiveChange,
+  reveal,
   onRename,
   onDescribe,
   ignored = false,
   onSetIgnored,
 }: Props) {
+  const rows = useRef(new Map<string, HTMLDivElement>());
+
+  /**
+   * The flash is driven straight on the DOM node rather than through a className,
+   * because a repeat reveal of the row that is already flashing has to restart the
+   * animation — and re-rendering with a class that is already there wouldn't.
+   * Removing it, forcing a reflow, and adding it back is what restarts it.
+   */
+  useEffect(() => {
+    if (!reveal) return;
+    const row = rows.current.get(reveal.id);
+    if (!row) return; // The other list owns this element.
+
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+    row.classList.remove("element--flash");
+    void row.offsetWidth;
+    row.classList.add("element--flash");
+
+    const timer = setTimeout(() => row.classList.remove("element--flash"), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [reveal]);
+
   if (elements.length === 0) {
     return <p className="hint">This view has no elements yet.</p>;
   }
@@ -39,6 +78,10 @@ export function ElementList({
       {elements.map((element) => (
         <div
           key={element.id}
+          ref={(node) => {
+            if (node) rows.current.set(element.id, node);
+            else rows.current.delete(element.id);
+          }}
           className={
             `element${activeId === element.id ? " element--active" : ""}` +
             (ignored ? " element--ignored" : "")
