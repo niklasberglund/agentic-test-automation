@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
+import { useTokenToast } from "../components/Toasts";
 import type {
   App,
   AppVersion,
@@ -117,13 +118,21 @@ export function useStartDeviceSession() {
   });
 }
 
-/** A capture may create a view or dedup into an existing one; either way the grid changes. */
+/**
+ * A capture may create a view or dedup into an existing one; either way the grid changes.
+ *
+ * A new view is also named by Claude on the way in, so the response carries what that
+ * cost — raised as a toast here rather than in the panel, because it is the only place
+ * every capture passes through and the operator has usually moved on by the time it lands.
+ */
 export function useCaptureView(sessionId: string | undefined, versionId: string | undefined) {
   const queryClient = useQueryClient();
+  const tokenToast = useTokenToast();
   return useMutation({
     mutationFn: (suggestedSlug: string) =>
       api.post<SnapshotResult>(`/api/device-sessions/${sessionId}/capture`, { suggestedSlug }),
     onSuccess: (result) => {
+      tokenToast("Captured and analyzed screen", result.tokenUsage);
       void queryClient.invalidateQueries({ queryKey: keys.views(versionId ?? "") });
       void queryClient.invalidateQueries({ queryKey: keys.view(result.viewId) });
       void queryClient.invalidateQueries({ queryKey: keys.deviceSessions });
@@ -149,6 +158,24 @@ export function useUpdateView(viewId: string) {
     onSuccess: (updated) => {
       queryClient.setQueryData(keys.view(viewId), updated);
       void queryClient.invalidateQueries({ queryKey: keys.views(updated.appVersionId) });
+    },
+  });
+}
+
+/**
+ * Permanent: `?purge=true` removes the view and its elements rather than archiving it.
+ * That is the point — dedup ignores status, so an archived view would still absorb the
+ * next capture of that screen. Callers confirm before calling this.
+ */
+export function useDeleteView(versionId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (viewId: string) => api.del(`/api/views/${viewId}?purge=true`),
+    onSuccess: (_result, viewId) => {
+      // Drop the detail entry outright: refetching a deleted view would only 404.
+      queryClient.removeQueries({ queryKey: keys.view(viewId) });
+      queryClient.removeQueries({ queryKey: ["elements", viewId] });
+      void queryClient.invalidateQueries({ queryKey: keys.views(versionId ?? "") });
     },
   });
 }

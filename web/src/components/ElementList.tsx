@@ -93,12 +93,6 @@ export function ElementList({
         >
           <div className="element__head">
             <span className="element__kind">{element.kind}</span>
-            <InlineEdit
-              value={element.slug}
-              placeholder="name this element"
-              ariaLabel={`Element slug for ${element.slug || element.id}`}
-              onSave={(slug) => onRename(element.id, slug)}
-            />
             <IgnoreToggle
               name={element.slug || element.id}
               ignored={ignored}
@@ -106,35 +100,57 @@ export function ElementList({
             />
           </div>
 
-          <InlineEdit
-            value={element.description}
-            placeholder="what is it for?"
-            ariaLabel={`Element description for ${element.slug || element.id}`}
-            onSave={(description) => onDescribe(element.id, description)}
-          />
+          {/* Two identical-looking text fields side by side say nothing about which
+              is the ref a plan targets and which is prose, so each is labelled. */}
+          <div className="element__field">
+            <span className="element__label">slug</span>
+            <InlineEdit
+              value={element.slug}
+              placeholder="name this element"
+              ariaLabel={`Element slug for ${element.slug || element.id}`}
+              onSave={(slug) => onRename(element.id, slug)}
+            />
+          </div>
 
-          <ul className="locators">
-            {[...(element.locators ?? [])]
-              .sort((a, b) => a.priority - b.priority)
-              .map((locator) => {
-                const wins = locator.successCount ?? 0;
-                const attempts = wins + (locator.failureCount ?? 0);
-                return (
-                  <li key={locator.id} className="locator">
-                    <span className="locator__priority">{locator.priority}</span>
-                    <span className="locator__strategy">{STRATEGY_LABEL[locator.strategy]}</span>
-                    <span className="locator__value" title={locator.value}>
-                      {locator.value}
-                    </span>
-                    {attempts > 0 && (
-                      <span className="locator__health">
-                        {wins}/{attempts}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-          </ul>
+          <div className="element__field">
+            <span className="element__label">description</span>
+            <InlineEdit
+              value={element.description}
+              placeholder="what is it for?"
+              ariaLabel={`Element description for ${element.slug || element.id}`}
+              onSave={(description) => onDescribe(element.id, description)}
+            />
+          </div>
+
+          {/* Same gutter as the fields above, so the whole row reads as one
+              key/value table — and the strategy column gets a heading. */}
+          {(element.locators ?? []).length > 0 && (
+            <div className="element__field element__field--top">
+              <span className="element__label">locators</span>
+              <ul className="locators">
+                {[...(element.locators ?? [])]
+                  .sort((a, b) => a.priority - b.priority)
+                  .map((locator) => {
+                    const wins = locator.successCount ?? 0;
+                    const attempts = wins + (locator.failureCount ?? 0);
+                    return (
+                      <li key={locator.id} className="locator">
+                        <span className="locator__priority">{locator.priority}</span>
+                        <span className="locator__strategy">{STRATEGY_LABEL[locator.strategy]}</span>
+                        <span className="locator__value" title={locator.value}>
+                          {locator.value}
+                        </span>
+                        {attempts > 0 && (
+                          <span className="locator__health">
+                            {wins}/{attempts}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          )}
         </div>
       ))}
     </div>

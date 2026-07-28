@@ -1,7 +1,7 @@
 package com.agentictest.backend.api
 
+import com.agentictest.backend.naming.SnapshotIngestor
 import com.agentictest.backend.repo.BlobStore
-import com.agentictest.backend.repo.RepositoryService
 import com.agentictest.model.SnapshotManifest
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.PartData
@@ -21,12 +21,15 @@ import kotlinx.serialization.json.Json
  *   - `pageSource` : uiautomator2 XML bytes (optional)
  * Backend dedups by (appVersion, fingerprint).
  */
-fun Route.snapshotRoutes(repo: RepositoryService, blobStore: BlobStore, json: Json) {
+fun Route.snapshotRoutes(ingestor: SnapshotIngestor, blobStore: BlobStore, json: Json) {
     post("/api/app-versions/{id}/snapshots") {
         val appVersionId = call.parameters["id"]!!
         var manifest: SnapshotManifest? = null
         var screenshotBlob: String? = null
         var pageSourceBlob: String? = null
+        // Kept alongside the blob hash: naming reads the pixels, and re-reading them from
+        // the blob store to do it would be a round trip for bytes we just had in hand.
+        var screenshotPng: ByteArray? = null
 
         val multipart = call.receiveMultipart()
         multipart.forEachPart { part ->
@@ -37,7 +40,10 @@ fun Route.snapshotRoutes(repo: RepositoryService, blobStore: BlobStore, json: Js
                 is PartData.FileItem -> {
                     val bytes = part.provider().readRemaining().readByteArray()
                     when (part.name) {
-                        "screenshot" -> screenshotBlob = blobStore.put(bytes)
+                        "screenshot" -> {
+                            screenshotPng = bytes
+                            screenshotBlob = blobStore.put(bytes)
+                        }
                         "pageSource" -> pageSourceBlob = blobStore.put(bytes)
                     }
                 }
@@ -51,7 +57,7 @@ fun Route.snapshotRoutes(repo: RepositoryService, blobStore: BlobStore, json: Js
             call.respond(HttpStatusCode.BadRequest, mapOf("error" to "missing manifest part"))
             return@post
         }
-        val result = repo.ingestSnapshot(appVersionId, m, screenshotBlob, pageSourceBlob)
+        val result = ingestor.ingest(appVersionId, m, screenshotPng, screenshotBlob, pageSourceBlob)
         call.respond(if (result.created) HttpStatusCode.Created else HttpStatusCode.OK, result)
     }
 }

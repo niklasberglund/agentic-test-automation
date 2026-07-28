@@ -8,6 +8,8 @@ import com.agentictest.backend.api.snapshotRoutes
 import com.agentictest.backend.db.AppDatabase
 import com.agentictest.backend.device.DeviceSessionException
 import com.agentictest.backend.device.DeviceSessionService
+import com.agentictest.backend.naming.SnapshotIngestor
+import com.agentictest.backend.naming.buildElementNamer
 import com.agentictest.backend.repo.BlobStore
 import com.agentictest.backend.repo.NotFoundException
 import com.agentictest.backend.repo.RepositoryService
@@ -38,7 +40,8 @@ class ServerServices(
     val repo: RepositoryService,
     val blobStore: BlobStore,
     val planner: com.agentictest.backend.planner.PlannerService,
-    val deviceSessions: DeviceSessionService = DeviceSessionService(repo, blobStore),
+    val ingestor: SnapshotIngestor = SnapshotIngestor(repo),
+    val deviceSessions: DeviceSessionService = DeviceSessionService(repo, blobStore, ingestor),
 )
 
 fun buildServices(dataDir: Path, database: AppDatabase): ServerServices {
@@ -50,7 +53,7 @@ fun buildServices(dataDir: Path, database: AppDatabase): ServerServices {
         json = appJson,
         db = database.database,
     )
-    return ServerServices(repo, blobStore, planner)
+    return ServerServices(repo, blobStore, planner, SnapshotIngestor(repo, buildElementNamer()))
 }
 
 fun main() {
@@ -94,7 +97,7 @@ fun Application.module(services: ServerServices) {
     }
     routing {
         repoRoutes(services.repo)
-        snapshotRoutes(services.repo, services.blobStore, appJson)
+        snapshotRoutes(services.ingestor, services.blobStore, appJson)
         blobRoutes(services.blobStore)
         planRoutes(services.planner, appJson)
         deviceSessionRoutes(services.deviceSessions)

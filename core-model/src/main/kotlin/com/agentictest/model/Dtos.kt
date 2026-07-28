@@ -84,6 +84,12 @@ data class SnapshotElement(
     val kind: ElementKind,
     val boundingBox: BoundingBox? = null,
     val locators: List<CreateLocatorRequest>,
+    /**
+     * Suggested name for the element. Blank means "the crawler had nothing better to
+     * offer" — ingest falls back to `element_N`. Defaulted so the CLI, which never
+     * proposes names, keeps serializing the same payload it always did.
+     */
+    val slug: String = "",
 )
 
 /** Elements + fingerprint half of a snapshot; the xml/png blobs are sent as multipart parts. */
@@ -92,10 +98,43 @@ data class SnapshotManifest(
     val fingerprint: String,
     val suggestedSlug: String,
     val elements: List<SnapshotElement>,
+    /**
+     * Suggested description of the screen as a whole. Rendered once per view in the
+     * planner's grounding context, above its element list — the cheapest place to put
+     * context that would otherwise repeat on every element.
+     */
+    val viewDescription: String = "",
 )
 
+/**
+ * What one Claude call cost, in tokens. Reported back to whoever triggered the action so
+ * the spend is visible where it is incurred rather than only in the server log — the web
+ * UI raises a toast from it.
+ *
+ * Cache tokens are carried separately because they are billed at different rates; a
+ * caller that only wants a headline number adds all four.
+ */
 @Serializable
-data class SnapshotResult(val viewId: String, val created: Boolean, val fingerprint: String)
+data class TokenUsage(
+    val inputTokens: Long,
+    val outputTokens: Long,
+    val cacheReadTokens: Long = 0,
+    val cacheCreationTokens: Long = 0,
+)
+
+/**
+ * [tokenUsage] is null when the capture cost nothing: a re-capture that dedups (the
+ * namer is skipped), or a backend running without `ANTHROPIC_API_KEY`. Absent rather
+ * than zeroed, so "no call was made" stays distinguishable from "a call that used no
+ * tokens", which is not a thing.
+ */
+@Serializable
+data class SnapshotResult(
+    val viewId: String,
+    val created: Boolean,
+    val fingerprint: String,
+    val tokenUsage: TokenUsage? = null,
+)
 
 // ---------------------------------------------------------------------------
 // Interactive device sessions (web UI -> backend -> Appium)

@@ -58,8 +58,19 @@ fun Route.repoRoutes(repo: RepositoryService) {
         call.respond(repo.updateView(call.parameters["id"]!!, req))
     }
 
+    /**
+     * Archives by default, matching `DELETE /api/elements/{id}`. `?purge=true` is the
+     * destructive variant: the view and its elements are gone, and the fingerprint is
+     * freed so re-capturing the screen makes a fresh view rather than reviving this one.
+     */
     delete("/api/views/{id}") {
-        call.respond(repo.archiveView(call.parameters["id"]!!))
+        val id = call.parameters["id"]!!
+        if (call.request.queryParameters["purge"] == "true") {
+            repo.deleteView(id)
+            call.respond(HttpStatusCode.NoContent)
+        } else {
+            call.respond(repo.archiveView(id))
+        }
     }
 
     get("/api/views/{id}/elements") {

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useElements, useUpdateElement, useUpdateView, useView } from "../api/hooks";
+import { DeleteViewDialog } from "../components/DeleteViewDialog";
 import { ElementList, type Reveal } from "../components/ElementList";
 import { InlineEdit } from "../components/InlineEdit";
 import { Rail } from "../components/Rail";
@@ -8,6 +9,7 @@ import { ScreenshotCanvas } from "../components/ScreenshotCanvas";
 
 export function ViewDetailPage() {
   const { viewId } = useParams<{ viewId: string }>();
+  const navigate = useNavigate();
   const view = useView(viewId);
   // One request for both sections; partitioned below. Fetching them separately
   // would let the two lists disagree mid-flight.
@@ -19,6 +21,7 @@ export function ViewDetailPage() {
   // Hovering the table lights up its box, and hovering a box lights up its row.
   const [activeId, setActiveId] = useState<string | null>(null);
   const [showIgnored, setShowIgnored] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // Clicking a box on the canvas reveals its row. Hovering can't do this: the pointer
   // sweeps across boxes on the way anywhere, and the list would scroll out from under
   // you the whole time.
@@ -71,7 +74,17 @@ export function ViewDetailPage() {
         </Link>
         <span className="rail__spacer" />
         <span className="count">{data.source.toLowerCase()}</span>
+        <button type="button" className="btn btn--danger-soft" onClick={() => setConfirmDelete(true)}>
+          delete view
+        </button>
       </Rail>
+
+      <DeleteViewDialog
+        view={confirmDelete ? data : null}
+        onClose={() => setConfirmDelete(false)}
+        // This page is the deleted view — staying on it would only render a 404.
+        onDeleted={() => navigate(`/views?version=${data.appVersionId}`, { replace: true })}
+      />
 
       <main className="detail">
         <div className="detail__canvas">

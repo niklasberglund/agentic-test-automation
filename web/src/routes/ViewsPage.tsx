@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { blobUrl } from "../api/client";
 import { useApps, useVersions, useViews } from "../api/hooks";
+import type { View } from "../api/types";
 import { CapturePanel } from "../components/CapturePanel";
+import { DeleteViewDialog } from "../components/DeleteViewDialog";
 import { NewAppDialog } from "../components/NewAppDialog";
 import { NewVersionDialog } from "../components/NewVersionDialog";
 import { Rail } from "../components/Rail";
@@ -11,6 +13,9 @@ export function ViewsPage() {
   const [params, setParams] = useSearchParams();
   const [newAppOpen, setNewAppOpen] = useState(false);
   const [newVersionOpen, setNewVersionOpen] = useState(false);
+  // Holding the view itself, not just its id, keeps the confirm text correct even as the
+  // listing refetches underneath.
+  const [pendingDelete, setPendingDelete] = useState<View | null>(null);
   const apps = useApps();
   const appId = params.get("app") ?? apps.data?.[0]?.id;
 
@@ -125,26 +130,42 @@ export function ViewsPage() {
 
             <div className="grid">
               {(views.data ?? []).map((view, index) => (
-                <Link
+                // The delete control is a sibling of the card, not a child: a <button>
+                // nested inside an <a> is invalid HTML, and browsers disagree about
+                // which one a click lands on.
+                <div
                   key={view.id}
-                  to={`/views/${view.id}`}
-                  className="card"
+                  className="card-slot"
                   style={{ animationDelay: `${Math.min(index, 12) * 25}ms` }}
                 >
-                  <div className="card__frame">
-                    {view.screenshotBlob ? (
-                      <img src={blobUrl(view.screenshotBlob)} alt="" loading="lazy" />
-                    ) : (
-                      <span className="card__frame--empty">no capture</span>
-                    )}
-                  </div>
-                  <div className="card__meta">
-                    <span className="card__slug">{view.slug}</span>
-                    <span className="count">{view.elementCount ?? 0}</span>
-                  </div>
-                </Link>
+                  <Link to={`/views/${view.id}`} className="card">
+                    <div className="card__frame">
+                      {view.screenshotBlob ? (
+                        <img src={blobUrl(view.screenshotBlob)} alt="" loading="lazy" />
+                      ) : (
+                        <span className="card__frame--empty">no capture</span>
+                      )}
+                    </div>
+                    <div className="card__meta">
+                      <span className="card__slug">{view.slug}</span>
+                      <span className="count">{view.elementCount ?? 0}</span>
+                    </div>
+                  </Link>
+
+                  <button
+                    type="button"
+                    className="card__delete"
+                    aria-label={`Delete view ${view.slug || view.id}`}
+                    title="Delete view"
+                    onClick={() => setPendingDelete(view)}
+                  >
+                    ✕
+                  </button>
+                </div>
               ))}
             </div>
+
+            <DeleteViewDialog view={pendingDelete} onClose={() => setPendingDelete(null)} />
           </>
         )}
       </main>

@@ -1,5 +1,6 @@
 package com.agentictest.backend.device
 
+import com.agentictest.backend.naming.SnapshotIngestor
 import com.agentictest.backend.repo.BlobStore
 import com.agentictest.backend.repo.NotFoundException
 import com.agentictest.backend.repo.RepositoryService
@@ -32,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class DeviceSessionService(
     private val repo: RepositoryService,
     private val blobStore: BlobStore,
+    private val ingestor: SnapshotIngestor = SnapshotIngestor(repo),
     private val driverFactory: DeviceDriverFactory = AppiumDeviceDriverFactory(),
     private val idleTimeoutMillis: Long = DEFAULT_IDLE_TIMEOUT_MILLIS,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -112,7 +114,7 @@ class DeviceSessionService(
         val manifest = ScreenCapture.buildManifest(xml, slugify(suggestedSlug))
         val screenshotBlob = blobStore.put(png)
         val pageSourceBlob = blobStore.put(xml.toByteArray())
-        return repo.ingestSnapshot(entry.appVersionId, manifest, screenshotBlob, pageSourceBlob)
+        return ingestor.ingest(entry.appVersionId, manifest, png, screenshotBlob, pageSourceBlob)
     }
 
     suspend fun end(id: String) {

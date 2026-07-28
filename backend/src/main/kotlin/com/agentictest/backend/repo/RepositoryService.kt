@@ -26,6 +26,7 @@ import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
@@ -137,6 +138,35 @@ class RepositoryService(private val db: Database) {
     fun archiveView(id: String): ViewDto =
         updateView(id, UpdateViewRequest(status = ViewStatus.ARCHIVED))
 
+    /**
+     * Removes the view outright, with its elements and their locators.
+     *
+     * The reason this exists alongside [archiveView]: `ingestSnapshot` dedups on
+     * (appVersion, fingerprint) regardless of status, so an *archived* view still absorbs
+     * a re-capture of that screen — the operator captures it again and it disappears into
+     * the hidden row. Deleting frees the fingerprint, which is what someone who captured
+     * the wrong screen actually wants.
+     *
+     * Blobs are deliberately left alone: [BlobStore] is content-addressed, so the same
+     * screenshot bytes may back another view, and deleting by hash here could blank an
+     * unrelated screen.
+     */
+    fun deleteView(id: String) = tx {
+        Views.selectAll().where { Views.id eq id }.firstOrNull()
+            ?: throw NotFoundException("view $id not found")
+        // No FK cascade in the schema, so the children go first and by hand — orphaned
+        // elements would otherwise linger and still be reachable by id.
+        val elementIds = Elements.selectAll()
+            .where { Elements.viewId eq id }
+            .map { it[Elements.id] }
+        if (elementIds.isNotEmpty()) {
+            Locators.deleteWhere { Locators.elementId inList elementIds }
+            Elements.deleteWhere { Elements.viewId eq id }
+        }
+        Views.deleteWhere { Views.id eq id }
+        Unit
+    }
+
     // ---- Elements -----------------------------------------------------------
 
     /** ACTIVE elements only unless [includeArchived] — see [listViews]. */
@@ -224,9 +254,13 @@ class RepositoryService(private val db: Database) {
 
         if (existing != null) {
             val viewId = existing[Views.id]
-            Views.update({ Views.id eq viewId }) { row ->
-                screenshotBlob?.let { row[Views.screenshotBlob] = it }
-                pageSourceBlob?.let { row[Views.pageSourceBlob] = it }
+            // Guarded: with neither blob present there is nothing to set, and Exposed
+            // rejects an UPDATE with no assignments rather than making it a no-op.
+            if (screenshotBlob != null || pageSourceBlob != null) {
+                Views.update({ Views.id eq viewId }) { row ->
+                    screenshotBlob?.let { row[Views.screenshotBlob] = it }
+                    pageSourceBlob?.let { row[Views.pageSourceBlob] = it }
+                }
             }
             return@tx SnapshotResult(viewId, created = false, fingerprint = manifest.fingerprint)
         }
@@ -236,7 +270,7 @@ class RepositoryService(private val db: Database) {
             row[Views.id] = viewId
             row[Views.appVersionId] = appVersionId
             row[slug] = manifest.suggestedSlug
-            row[description] = ""
+            row[description] = manifest.viewDescription
             row[fingerprint] = manifest.fingerprint
             row[viewSource] = ViewSource.CRAWLER.name
             row[status] = ViewStatus.ACTIVE.name
@@ -244,12 +278,16 @@ class RepositoryService(private val db: Database) {
             row[Views.pageSourceBlob] = pageSourceBlob
             row[createdAt] = now()
         }
+        // Element slugs are half of the `view.element` ref a plan targets, so they have to
+        // be unique within the view. A proposed name that collides gets a numeric suffix
+        // rather than being dropped — two "continue" buttons on one screen is ordinary.
+        val takenSlugs = mutableSetOf<String>()
         manifest.elements.forEachIndexed { idx, el ->
             val elementId = newId("el")
             Elements.insert { row ->
                 row[Elements.id] = elementId
                 row[Elements.viewId] = viewId
-                row[slug] = "element_${idx + 1}"
+                row[slug] = uniqueSlug(el.slug.ifBlank { "element_${idx + 1}" }, takenSlugs)
                 row[description] = el.description
                 row[kind] = el.kind.name
                 row[bboxX] = el.boundingBox?.x
@@ -272,6 +310,28 @@ class RepositoryService(private val db: Database) {
             }
         }
         SnapshotResult(viewId, created = true, fingerprint = manifest.fingerprint)
+    }
+
+    /**
+     * The fingerprint dedup check, exposed so callers can find out whether a snapshot is
+     * new *before* paying for anything expensive on the way to [ingestSnapshot] — the
+     * dedup branch would throw that work away.
+     */
+    fun findViewIdByFingerprint(appVersionId: String, fingerprint: String): String? = tx {
+        Views.selectAll()
+            .where { (Views.appVersionId eq appVersionId) and (Views.fingerprint eq fingerprint) }
+            .firstOrNull()
+            ?.get(Views.id)
+    }
+
+    private fun uniqueSlug(proposed: String, taken: MutableSet<String>): String {
+        var candidate = proposed
+        var suffix = 2
+        while (!taken.add(candidate)) {
+            candidate = "${proposed}_$suffix"
+            suffix++
+        }
+        return candidate
     }
 
     // ---- Curated read model (fingerprint + planner grounding) ---------------

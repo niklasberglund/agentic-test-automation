@@ -1,6 +1,7 @@
 package com.agentictest.backend
 
 import com.agentictest.backend.db.AppDatabase
+import com.agentictest.backend.naming.SnapshotIngestor
 import com.agentictest.backend.planner.ClaudeClient
 import com.agentictest.backend.planner.PlanPromptContext
 import com.agentictest.backend.planner.PlannerService
@@ -19,7 +20,9 @@ class TestRig {
     val fakeClaude = FakeClaudeClient()
     val planner = PlannerService(repo, fakeClaude, appJson, db.database)
 
-    fun services() = ServerServices(repo, blobStore, planner)
+    /** The ingestor is injectable so a test can plug in a namer that reports token usage. */
+    fun services(ingestor: SnapshotIngestor = SnapshotIngestor(repo)) =
+        ServerServices(repo, blobStore, planner, ingestor)
 }
 
 /** Deterministic, scriptable stand-in for the Anthropic call. */

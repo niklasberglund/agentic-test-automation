@@ -37,18 +37,25 @@ export function DialogActions({
   confirmLabel,
   pending,
   disabled,
+  danger = false,
 }: {
   onCancel: () => void;
   confirmLabel: string;
   pending: boolean;
   disabled: boolean;
+  /** Styles the confirm as destructive — for actions that can't be undone. */
+  danger?: boolean;
 }) {
   return (
     <div className="dialog__actions">
       <button type="button" className="btn" onClick={onCancel}>
         Cancel
       </button>
-      <button type="submit" className="btn btn--primary" disabled={disabled || pending}>
+      <button
+        type="submit"
+        className={`btn ${danger ? "btn--danger" : "btn--primary"}`}
+        disabled={disabled || pending}
+      >
         {pending ? "Working…" : confirmLabel}
       </button>
     </div>

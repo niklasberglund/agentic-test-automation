@@ -52,6 +52,12 @@ class Snapshot : CliktCommand() {
                     (if (result.created) "created new view " else "deduped into existing view ") +
                         "${result.viewId} — open the web UI to name it and its elements.",
                 )
+                // The terminal's answer to the web UI's toast: naming is a billed call, so
+                // report it where it was spent. Absent when nothing reached the model.
+                val usage = result.tokenUsage
+                if (usage != null) {
+                    echo("naming used ${usage.inputTokens} input / ${usage.outputTokens} output tokens")
+                }
             }
         } finally {
             driver.quit()

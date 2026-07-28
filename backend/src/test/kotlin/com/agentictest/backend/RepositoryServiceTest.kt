@@ -1,5 +1,6 @@
 package com.agentictest.backend
 
+import com.agentictest.backend.repo.NotFoundException
 import com.agentictest.model.CreateLocatorRequest
 import com.agentictest.model.ElementKind
 import com.agentictest.model.ElementStatus
@@ -11,6 +12,7 @@ import com.agentictest.model.ViewStatus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -79,6 +81,50 @@ class RepositoryServiceTest {
         assertEquals(ElementStatus.ARCHIVED, rig.repo.getElement(ignored.id).status)
         assertEquals(1, rig.repo.listElements(view.viewId).size, "the ignored element must stay ignored")
         assertEquals(2, rig.repo.listElements(view.viewId, includeArchived = true).size, "and must not be duplicated")
+    }
+
+    /**
+     * Deleting must take the elements with it — an orphaned element row would still be
+     * reachable by id and would keep counting toward nothing.
+     */
+    @Test
+    fun `deleting a view removes its elements`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+        val elementIds = rig.repo.listElements(view.viewId).map { it.id }
+
+        rig.repo.deleteView(view.viewId)
+
+        assertTrue(rig.repo.listViews(version.id, includeArchived = true).isEmpty())
+        assertThrows(NotFoundException::class.java) { rig.repo.getView(view.viewId) }
+        elementIds.forEach { id ->
+            assertThrows(NotFoundException::class.java) { rig.repo.getElement(id) }
+        }
+    }
+
+    /**
+     * The reason delete exists alongside archive: dedup ignores status, so an archived
+     * view still swallows a re-capture of that screen. Deleting frees the fingerprint.
+     */
+    @Test
+    fun `deleting a view frees its fingerprint for a fresh capture`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val first = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        rig.repo.archiveView(first.viewId)
+        val whileArchived = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+        assertFalse(whileArchived.created, "an archived view still absorbs the re-capture")
+        assertEquals(first.viewId, whileArchived.viewId)
+
+        rig.repo.deleteView(first.viewId)
+        val afterDelete = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        assertTrue(afterDelete.created, "the fingerprint must be free once the view is gone")
+        assertNotEquals(first.viewId, afterDelete.viewId)
     }
 
     @Test

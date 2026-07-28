@@ -190,6 +190,32 @@ button {
   cursor: default;
 }
 
+/* A button holding a spinner has to lay its contents out; every other button is text
+   only, so this is scoped to the ones that do. */
+.btn:has(.spinner) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Sized in `em` and drawn in `currentColor`, so it belongs to whatever it sits in and
+   dims with the button when that button is disabled — which it always is while spinning. */
+.spinner {
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .btn--rail {
   color: var(--muted);
 }
@@ -330,6 +356,14 @@ button {
   gap: 1rem;
 }
 
+/* Wraps the card so the delete control can sit on top of it — it can't sit *inside*,
+   because the card is an <a> and a nested <button> is invalid HTML. The entrance
+   animation moved out here with it so the two arrive together. */
+.card-slot {
+  position: relative;
+  animation: card-in 240ms ease backwards;
+}
+
 .card {
   display: block;
   border: 1px solid var(--line);
@@ -337,10 +371,47 @@ button {
   border-radius: 2px;
   overflow: hidden;
   transition: border-color 120ms ease;
-  animation: card-in 240ms ease backwards;
 }
 
 .card:hover {
+  border-color: var(--signal);
+}
+
+/* Hidden until the card is pointed at or something inside it has focus: a grid of
+   delete buttons reads as a page about deleting, which this isn't. `focus-within`
+   is what keeps it reachable by keyboard. */
+.card__delete {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.card-slot:hover .card__delete,
+.card-slot:focus-within .card__delete {
+  opacity: 1;
+}
+
+.card__delete:hover,
+.card__delete:focus-visible {
+  opacity: 1;
+  color: var(--signal);
   border-color: var(--signal);
 }
 
@@ -583,6 +654,29 @@ button {
   padding: 0.1rem 0.35rem;
 }
 
+/* A row is a key/value table: a label gutter, then the value. The labels are
+   right-aligned so they form an edge against the fields they name, and the
+   gutter is narrow enough to leave a description room to be a sentence. */
+.element__field {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+
+.element__field--top {
+  align-items: baseline;
+}
+
+.element__label {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--muted);
+  width: 5.25rem;
+  flex-shrink: 0;
+  text-align: right;
+}
+
 /* --- ignored elements ---------------------------------------------------- */
 
 /* Quieter, not coloured: --signal stays reserved for the element under
@@ -647,9 +741,11 @@ button {
 /* Locators are a real priority chain — accessibility-id first, xpath last —
    so the numbering is the data, not an ornament. */
 .locators {
-  margin: 0.5rem 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
+  flex: 1;
+  min-width: 0;
 }
 
 .locator {
@@ -770,11 +866,98 @@ button {
   padding: 0.6rem 0 0;
 }
 
+/* Confirm dialogs explain instead of collecting input; the prose needs the leading
+   the form fields don't. */
+.dialog__prose {
+  margin: 0.85rem 0 0;
+}
+
+/* The trigger, not the confirm. Signal-coloured text so it reads as destructive at a
+   glance, but the outline stays quiet until hover: this one sits in the rail above every
+   view page, and a permanently boxed accent there would compete with the content it
+   labels. The full treatment below belongs to the dialog, where the button *is* the
+   decision. */
+.btn--danger-soft {
+  color: var(--signal);
+}
+
+.btn--danger-soft:hover:not(:disabled) {
+  background: var(--signal-dim);
+}
+
+/* The destructive confirm is signal-coloured — the same accent that means "this is the
+   thing you are acting on" everywhere else, rather than a second alarm colour. */
+.btn--danger {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: var(--signal-dim);
+}
+
 .dialog__actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 1.25rem;
+}
+
+/* --- toasts ------------------------------------------------------------- */
+
+/* Bottom-right and out of the way: a token count reports what already happened, so it
+   must never sit over the thing the operator is about to click. `pointer-events: none`
+   on the stack keeps the empty column from swallowing clicks on the page beneath. */
+.toasts {
+  position: fixed;
+  right: var(--gutter);
+  bottom: var(--gutter);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  max-width: min(22rem, calc(100vw - 2 * var(--gutter)));
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--signal);
+  border-radius: 3px;
+  background: var(--panel-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  animation: toast-in 160ms ease-out;
+}
+
+.toast:hover {
+  border-color: var(--signal);
+}
+
+.toast__msg {
+  font-size: 0.8125rem;
+}
+
+.toast__detail {
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
 }
 
 /* --- responsive --------------------------------------------------------- */
@@ -797,6 +980,13 @@ button {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+
+  /* A frozen gapped ring reads as a broken spinner. Close the gap and dim it instead:
+     a steady mark that pairs with the button's "Capturing…" label. */
+  .spinner {
+    border-right-color: currentColor;
+    opacity: 0.5;
   }
 
   /* Not just "no animation": the reveal still has to answer which row it landed on,

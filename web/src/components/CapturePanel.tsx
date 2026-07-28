@@ -14,6 +14,15 @@ function message(error: unknown): string {
 }
 
 /**
+ * Sits inside the button that is waiting, so the thing you clicked is the thing that
+ * shows progress. `aria-hidden` because the button's own label already changes to say
+ * what is happening — a screen reader would otherwise announce an unlabelled graphic.
+ */
+function Spinner() {
+  return <span className="spinner" aria-hidden="true" />;
+}
+
+/**
  * The manual counterpart to `crawl snapshot`: open a session, drive the app on the
  * device by hand, and capture the screens worth keeping. The session belongs to the
  * app version, so a capture always has somewhere to land.
@@ -50,7 +59,14 @@ function StartSession({ versionId }: { versionId: string }) {
         <span className="eyebrow">Device</span>
         <span className="capture__idle mono">no session</span>
         <button type="submit" className="btn btn--primary" disabled={start.isPending}>
-          {start.isPending ? "Connecting…" : "Start session"}
+          {start.isPending ? (
+            <>
+              <Spinner />
+              Connecting…
+            </>
+          ) : (
+            "Start session"
+          )}
         </button>
         <button type="button" className="btn btn--quiet" onClick={() => setExpanded(!expanded)}>
           {expanded ? "hide options" : "options"}
@@ -128,7 +144,14 @@ function LiveSession({ session, versionId }: { session: DeviceSession; versionId
           className="btn btn--primary"
           disabled={!slug.trim() || capture.isPending}
         >
-          {capture.isPending ? "Capturing…" : "Capture view"}
+          {capture.isPending ? (
+            <>
+              <Spinner />
+              Capturing…
+            </>
+          ) : (
+            "Capture view"
+          )}
         </button>
         <button
           type="button"
@@ -141,7 +164,13 @@ function LiveSession({ session, versionId }: { session: DeviceSession; versionId
       </div>
 
       <p className="capture__msg">
-        {capture.isError ? (
+        {/* A capture is not instant — a new screen goes to Claude to be named, which is
+            several seconds of nothing. Say what the wait is for, or it reads as a hang. */}
+        {capture.isPending ? (
+          <span className="hint">
+            Reading the screen, then naming its elements with Claude…
+          </span>
+        ) : capture.isError ? (
           <span className="status--error">{message(capture.error)}</span>
         ) : capture.data ? (
           <span className="capture__ok mono">

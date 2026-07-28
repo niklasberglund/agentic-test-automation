@@ -83,10 +83,27 @@ export interface CreateDeviceSessionRequest {
   appActivity?: string | null;
 }
 
+/**
+ * What one Claude call cost. The cache counts have Kotlin defaults of 0, so they are
+ * absent from the JSON unless non-zero — default them at every use site.
+ */
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+}
+
 export interface SnapshotResult {
   viewId: string;
   created: boolean;
   fingerprint: string;
+  /**
+   * Absent when the capture cost nothing — a re-capture that deduped (naming is skipped)
+   * or a backend running without `ANTHROPIC_API_KEY`. Absence is why the toast only
+   * appears for captures that actually spent tokens.
+   */
+  tokenUsage?: TokenUsage | null;
 }
 
 export interface Locator {

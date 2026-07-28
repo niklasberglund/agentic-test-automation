@@ -49,8 +49,10 @@ frontend needs no base-URL config.
 - `PORT` — default `8080`
 - `DATA_DIR` — default `data`, resolved against the process working directory; under
   `./gradlew :backend:run` that lands in `backend/data/` (`agentic.db` + `blobs/`)
-- `ANTHROPIC_API_KEY` — required only for the planner routes (`/api/plans/*`); the
-  client is built from env at startup via `AnthropicOkHttpClient.fromEnv()`
+- `ANTHROPIC_API_KEY` — required for the planner routes (`/api/plans/*`); the client is
+  built from env at startup via `AnthropicOkHttpClient.fromEnv()`. Also enables element
+  naming at capture (below) — without a key, captures still work and land unnamed.
+- `ELEMENT_NAMING` — set to `false` to skip the naming pass with a key present
 
 ## API surface
 
@@ -61,6 +63,24 @@ frontend needs no base-URL config.
 `/api/device-sessions` (+ `/{id}` and `/{id}/capture`).
 
 There is no `/api/views` collection route — a 404 there is expected.
+
+### Deleting a view
+
+`DELETE /api/views/{id}` **archives** (soft), matching `DELETE /api/elements/{id}`.
+`DELETE /api/views/{id}?purge=true` deletes for real — the view, its elements and their
+locators — and returns 204.
+
+The web UI's delete (✕ on a card in the grid, **delete view** on the detail page, both
+behind a confirm) is always the purge. Archiving a view is not exposed in the UI,
+because it doesn't do what someone deleting a bad capture wants: `ingestSnapshot` dedups
+on (appVersion, fingerprint) **regardless of status**, so an archived view still absorbs
+the next capture of that screen and the operator watches it vanish into a hidden row.
+Deleting frees the fingerprint. `RepositoryServiceTest.deleting a view frees its
+fingerprint for a fresh capture` pins both halves of that.
+
+Blobs are deliberately left behind: `BlobStore` is content-addressed, so the same
+screenshot bytes may back another view and deleting by hash could blank an unrelated
+screen.
 
 ## Getting views into the repository
 
@@ -90,6 +110,55 @@ hand on the device, then name each screen and hit **Capture view**.
 ./crawler-cli/build/install/crawl/bin/crawl snapshot \
   --app MyApp --app-version 1.0 --view-name "login screen"
 ```
+
+### Naming a capture (`SnapshotIngestor` + `ElementNamer`)
+
+Both capture routes go through `SnapshotIngestor.ingest`, which names a screen with
+Claude before handing it to `ingestSnapshot`. `AnthropicElementNamer` sends the
+screenshot plus the element table and gets back, as structured output, a slug and
+description per element and a description of the view.
+
+The screenshot is the point. The hierarchy knows a node is a clickable `TextView` at
+(48, 1290); only the picture knows it is the "forgot your password?" link under the
+sign-in button.
+
+Rules that hold the design together:
+
+- **Naming runs only for a fingerprint that isn't already stored.** `ingestSnapshot`'s
+  dedup branch never re-ingests elements, so naming a re-capture would buy names that
+  are immediately discarded — and would fight the curation done on that view since.
+- **It cannot move inside `ingestSnapshot`**, which runs in a SQLite transaction.
+  Holding the write lock across a multi-second HTTP call would stall every other write.
+- **A naming failure never fails a capture.** `ElementNamer`'s contract is total, and
+  `SnapshotIngestor` catches anyway. A capture is the expensive half — the operator has
+  the app on the right screen, in their hand — and unnamed elements are just a curation
+  chore. Without `ANTHROPIC_API_KEY` the namer is `ElementNamer.NOOP`.
+- **Proposed slugs are normalised and de-duplicated at ingest** (`uniqueSlug`), because
+  a slug is half of the `view.element` ref a plan targets. A blank or missing proposal
+  falls back to `element_N`, which is what every capture got before this existed.
+
+`SnapshotIngestorTest` covers all of it with a fake namer — no API key in CI.
+
+#### Reporting what a call cost
+
+Anything that spends tokens says so where it was spent. `ElementNamer` returns a
+`NamedManifest` (manifest + `TokenUsage`), `SnapshotIngestor` copies that onto the
+`SnapshotResult`, and the capture response carries it to the caller: the web UI raises a
+toast (`web/src/components/Toasts.tsx`, via `useTokenToast` in `useCaptureView`), the CLI
+echoes a line.
+
+`tokenUsage` is **null, not zero**, when no model was reached — a deduped re-capture, a
+missing `ANTHROPIC_API_KEY`, or a namer that failed and fell back. That is what makes
+"this capture was free" distinguishable from "this capture used no tokens", which is not
+a thing, and it is why no toast appears on a re-capture. Pinned by
+`SnapshotIngestorTest.token usage rides back on the capture that spent it, and only that
+one`.
+
+The toast is generic: `useToasts().push` takes any transient notice, and `useTokenToast`
+is the wrapper that formats a `TokenUsage` and no-ops on null. Any future LLM-backed
+action wired into the UI reports through the same pair. The planner routes
+(`/api/plans/*`) are called by `test-library`, not the browser, so they have no toast to
+raise — their spend surfaces in the run, not the UI.
 
 ### Ignored elements ("Ignored" in the UI = `ARCHIVED` in the API/DB)
 
