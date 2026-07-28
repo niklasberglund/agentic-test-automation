@@ -2,6 +2,7 @@ package com.agentictest.crawler.cli
 
 import com.agentictest.crawler.BackendClient
 import com.agentictest.crawler.ScreenCapture
+import com.agentictest.crawler.slugify
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.core.main
@@ -57,11 +58,5 @@ class Snapshot : CliktCommand() {
         }
     }
 }
-
-internal fun slugify(name: String): String =
-    name.trim().lowercase()
-        .replace(Regex("[^a-z0-9]+"), "_")
-        .trim('_')
-        .ifBlank { "screen" }
 
 fun main(args: Array<String>) = Crawl().subcommands(Snapshot()).main(args)

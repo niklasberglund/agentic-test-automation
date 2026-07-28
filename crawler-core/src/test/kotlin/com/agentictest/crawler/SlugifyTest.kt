@@ -1,4 +1,4 @@
-package com.agentictest.crawler.cli
+package com.agentictest.crawler
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
