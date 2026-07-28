@@ -98,6 +98,39 @@ data class SnapshotManifest(
 data class SnapshotResult(val viewId: String, val created: Boolean, val fingerprint: String)
 
 // ---------------------------------------------------------------------------
+// Interactive device sessions (web UI -> backend -> Appium)
+// ---------------------------------------------------------------------------
+
+/**
+ * With no [appPackage] the session attaches to whatever is already on screen, which is
+ * the point of the manual flow: the operator drives the app by hand and captures the
+ * screens worth keeping.
+ */
+@Serializable
+data class CreateDeviceSessionRequest(
+    val appVersionId: String,
+    val appiumUrl: String = "http://127.0.0.1:4723",
+    val appPackage: String? = null,
+    val appActivity: String? = null,
+)
+
+@Serializable
+data class DeviceSessionDto(
+    val id: String,
+    val appVersionId: String,
+    val appiumUrl: String,
+    val platformName: String,
+    val deviceName: String? = null,
+    val createdAt: Long,
+    val lastUsedAt: Long,
+    val captureCount: Int = 0,
+)
+
+/** The slug is a suggestion; ingest keeps it only when the fingerprint is new. */
+@Serializable
+data class CaptureRequest(val suggestedSlug: String)
+
+// ---------------------------------------------------------------------------
 // Planner API (test-library <-> backend)
 // ---------------------------------------------------------------------------
 

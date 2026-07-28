@@ -1,10 +1,13 @@
 package com.agentictest.backend
 
 import com.agentictest.backend.api.blobRoutes
+import com.agentictest.backend.api.deviceSessionRoutes
 import com.agentictest.backend.api.planRoutes
 import com.agentictest.backend.api.repoRoutes
 import com.agentictest.backend.api.snapshotRoutes
 import com.agentictest.backend.db.AppDatabase
+import com.agentictest.backend.device.DeviceSessionException
+import com.agentictest.backend.device.DeviceSessionService
 import com.agentictest.backend.repo.BlobStore
 import com.agentictest.backend.repo.NotFoundException
 import com.agentictest.backend.repo.RepositoryService
@@ -35,6 +38,7 @@ class ServerServices(
     val repo: RepositoryService,
     val blobStore: BlobStore,
     val planner: com.agentictest.backend.planner.PlannerService,
+    val deviceSessions: DeviceSessionService = DeviceSessionService(repo, blobStore),
 )
 
 fun buildServices(dataDir: Path, database: AppDatabase): ServerServices {
@@ -55,6 +59,8 @@ fun main() {
     val database = AppDatabase.sqliteFile(dataDir.resolve("agentic.db").toString())
     val services = buildServices(dataDir, database)
     val port = (System.getenv("PORT") ?: "8080").toInt()
+    // Live Appium sessions hold a real device; leaking one on Ctrl-C leaves it unusable.
+    Runtime.getRuntime().addShutdownHook(Thread { services.deviceSessions.closeAllBlocking() })
     embeddedServer(Netty, port = port) { module(services) }.start(wait = true)
 }
 
@@ -74,6 +80,11 @@ fun Application.module(services: ServerServices) {
         exception<com.agentictest.backend.planner.UngroundableStepException> { call, cause ->
             call.respond(HttpStatusCode.UnprocessableEntity, ApiError("ungroundable_step", cause.message))
         }
+        // The device is an external dependency the operator controls, so its failures
+        // read as "your emulator/Appium is unhappy", not "the server is broken".
+        exception<DeviceSessionException> { call, cause ->
+            call.respond(HttpStatusCode.BadGateway, ApiError("device_session_error", cause.message))
+        }
         exception<BadRequestException> { call, cause ->
             call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", cause.message))
         }
@@ -86,5 +97,6 @@ fun Application.module(services: ServerServices) {
         snapshotRoutes(services.repo, services.blobStore, appJson)
         blobRoutes(services.blobStore)
         planRoutes(services.planner, appJson)
+        deviceSessionRoutes(services.deviceSessions)
     }
 }

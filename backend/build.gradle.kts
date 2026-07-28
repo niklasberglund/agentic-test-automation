@@ -5,6 +5,10 @@ plugins {
 
 dependencies {
     implementation(project(":core-model"))
+    // ScreenCapture: the page-source -> manifest step is shared with the crawler CLI.
+    implementation(project(":crawler-core"))
+    implementation(libs.appium.java.client)
+    implementation(libs.kotlinx.coroutines.core)
 
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.netty)
