@@ -475,11 +475,14 @@ button {
     background-color 80ms ease;
 }
 
+/* No z-index change on hover: stacking is assigned by box area in
+   ScreenshotCanvas so a nested element always sits above its parent. Raising the
+   hovered box here would let a parent cover its own children and make them
+   unreachable — you have to move the pointer through the parent to get to them. */
 .box:hover,
 .box--active {
   border-color: var(--signal);
   background: var(--signal-dim);
-  z-index: 2;
 }
 
 /* An ignored element's box is only drawn while it is hovered, so it is by

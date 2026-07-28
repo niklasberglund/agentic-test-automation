@@ -52,6 +52,22 @@ export function ScreenshotCanvas({
       .map((element) => ({ element, ignored: true })),
   ];
 
+  /**
+   * Largest first, so the smallest box ends up on top and its stacking order is
+   * stable regardless of what is hovered.
+   *
+   * A nested element sits geometrically inside its parent, and you can only reach it
+   * by moving the pointer through the parent first. If hovering raised the parent
+   * instead, the parent would cover the child and the child could never be pointed
+   * at — so a child is always painted above its ancestors, and nothing re-orders on
+   * hover.
+   *
+   * A child exactly filling its parent ties on area; Array.sort is stable, so
+   * document order breaks the tie and the child (which comes second) still wins.
+   */
+  const area = (element: Element) => element.boundingBox!.width * element.boundingBox!.height;
+  const ordered = [...boxed].sort((a, b) => area(b.element) - area(a.element));
+
   return (
     <div className="canvas">
       <img
@@ -66,7 +82,7 @@ export function ScreenshotCanvas({
       />
 
       {natural &&
-        boxed.map(({ element, ignored }) => {
+        ordered.map(({ element, ignored }, index) => {
           const box = element.boundingBox!;
           return (
             <button
@@ -81,6 +97,7 @@ export function ScreenshotCanvas({
                 top: `${(box.y / natural.height) * 100}%`,
                 width: `${(box.width / natural.width) * 100}%`,
                 height: `${(box.height / natural.height) * 100}%`,
+                zIndex: index + 1,
               }}
               aria-label={
                 `${element.slug}${ignored ? " (ignored)" : ""}, ` +
