@@ -47,14 +47,30 @@ class BatteryLevel : AgenticTool {
         "read the phone's current battery percentage, for a step that needs to know the " +
             "charge level before or after acting"
 
-    override fun invoke(args: Map<String, String>): ToolResult {
-        val dump = adb("shell", "dumpsys", "battery")
-        val level = dump.lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("level:") }
-            ?.removePrefix("level:")?.trim()
-            ?: throw IllegalStateException("no battery level in dumpsys output")
-        return ToolResult("battery at $level%")
+    override fun invoke(args: Map<String, String>): ToolResult =
+        ToolResult("battery at ${parseLevel(adb("shell", "dumpsys", "battery"))}%")
+
+    companion object {
+        /**
+         * Pull `level:` out of a `dumpsys battery` dump.
+         *
+         * Split out from [invoke] so it can be tested without a phone: scraping another tool's
+         * text output is the part of a tool like this that actually breaks, and it is the part
+         * an end-to-end run is least able to tell you about — a wrong parse still returns a
+         * plausible-looking string.
+         *
+         * `adb shell` returns CRLF line endings on some hosts and not others, hence the trim
+         * per line rather than a match anchored on the raw text.
+         */
+        internal fun parseLevel(dump: String): Int {
+            val raw = dump.lineSequence()
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("level:") }
+                ?.removePrefix("level:")?.trim()
+                ?: throw IllegalStateException("no 'level:' line in dumpsys battery output")
+            return raw.toIntOrNull()
+                ?: throw IllegalStateException("battery level '$raw' is not a number")
+        }
     }
 }
 
