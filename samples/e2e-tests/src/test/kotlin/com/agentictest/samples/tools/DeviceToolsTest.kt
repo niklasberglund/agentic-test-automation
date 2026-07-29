@@ -26,6 +26,8 @@ class DeviceToolsTest {
           scale: 100
           voltage: 4201
           temperature: 298
+          technology: Li-ion
+          Capacity level: 5
     """.trimIndent()
 
     @Test
@@ -40,12 +42,13 @@ class DeviceToolsTest {
     }
 
     /**
-     * `scale: 100` also ends in a number and sits right after `level:`. Matching loosely — a
-     * `contains("level")`, say — would silently read the wrong field, which is exactly the class
-     * of bug this test exists for.
+     * A real dump has three traps: `scale: 100` sits directly after `level:` and also ends in a
+     * number, and `Capacity level: 5` *contains* "level:" while meaning something else entirely
+     * (it is a 0-5 bucket, not a percentage). Loosening the match to `contains("level:")` reads 5%
+     * off a full battery. Reversed so the decoys come first — order must not be what saves us.
      */
     @Test
-    fun `does not confuse a neighbouring field for the level`() {
+    fun `does not confuse a neighbouring or similarly-named field for the level`() {
         val reordered = dump.lines().reversed().joinToString("\n")
         assertEquals(84, BatteryLevel.parseLevel(reordered))
     }

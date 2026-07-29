@@ -100,8 +100,10 @@ class OpenDeepLink : AgenticTool {
     override fun invoke(args: Map<String, String>): ToolResult {
         val url = args.getValue("url")
         val output = adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", url)
-        // `am start` reports failure in stdout with a zero exit code, so the exit check above
-        // is not enough on its own.
+        // Belt and braces. On a Pixel 9 (API 35) an unresolvable intent exits non-zero, so the
+        // check inside `adb` catches it — but `am start` has historically reported
+        // "Error: Activity not started, unable to resolve Intent" on stdout while still exiting 0,
+        // and a deep link that silently did nothing would pass the step and fail the next one.
         check(!output.contains("Error", ignoreCase = true)) { "am start refused '$url': $output" }
         return ToolResult("opened $url")
     }
