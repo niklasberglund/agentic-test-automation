@@ -104,6 +104,12 @@ export interface SnapshotResult {
    * appears for captures that actually spent tokens.
    */
   tokenUsage?: TokenUsage | null;
+  /**
+   * Element rows this capture added: the whole manifest for a new view, and on a
+   * re-capture only what the view had not seen before. Zero is the ordinary outcome of
+   * capturing the same screen twice.
+   */
+  elementsAdded?: number;
 }
 
 export interface Locator {
@@ -157,13 +163,39 @@ export interface ApiError {
   detail: string | null;
 }
 
+// --- domain tools --------------------------------------------------------
+//
+// Mirrors `ToolParamDto` / `ToolCatalogEntryDto` in `:core-model`, served by
+// `GET /api/app-versions/{id}/tools`. See AGENTS.md, "Custom domain tools".
+
+export interface ToolParam {
+  name: string;
+  description: string;
+  /** Kotlin default is `true`, so an absent field means required. */
+  required?: boolean;
+  example?: string | null;
+}
+
+/**
+ * A tool as the test suite last registered it, plus who calls it.
+ *
+ * `lastSeenAt` is how a stale entry is legible: rows are never deleted, so a tool removed from
+ * the suite stays listed with an old timestamp rather than vanishing while plans still name it.
+ */
+export interface ToolCatalogEntry {
+  ref: string;
+  description: string;
+  parameters?: ToolParam[];
+  appVersionId: string;
+  lastSeenAt: number;
+  usedByTests?: string[];
+}
+
 // --- execution runs ------------------------------------------------------
 //
-// The shape `GET /api/execution-runs` is expected to return. No such route exists
-// yet — the backend only accepts `POST /api/execution-runs` — so these types are
-// currently satisfied by the placeholder in `runs.ts`. They are written as the wire
-// contract, not as whatever the fixture happens to hold, so the swap is a one-file
-// change. See AGENTS.md, "Visualizing runs".
+// Mirrors `ExecutionRunSummaryDto` / `ExecutionRunDetailDto` in `:core-model`, served by
+// `GET /api/execution-runs` and `/{id}`. Runs are written by the test library, never by
+// this UI — there is no mutation path here. See AGENTS.md, "Visualizing runs".
 
 /**
  * Two outcomes only. Plans are never re-planned at runtime, so a run either did what the
@@ -180,7 +212,8 @@ export type PlanAction =
   | "PRESS_BACK"
   | "HIDE_KEYBOARD"
   | "WAIT_FOR_VIEW"
-  | "ASSERT";
+  | "ASSERT"
+  | "CALL_TOOL";
 
 /** One row of the runs list. Deliberately cheap: no step detail, no plan JSON. */
 export interface RunSummary {
@@ -208,6 +241,20 @@ export interface RunStep {
   message?: string | null;
   /** Which locator actually resolved — the input to locator health. */
   usedLocatorId?: string | null;
+  /**
+   * The screen as it actually was, captured at the moment this step failed. Set only on the
+   * failing step, and null even there if the device could no longer be read. Blob hashes —
+   * fetch through `blobUrl()`.
+   */
+  failureScreenshotBlob?: string | null;
+  failurePageSourceBlob?: string | null;
+  /**
+   * CALL_TOOL only. A tool step has no screen, so `toolOutput` — what the tool reported — is
+   * the entire record that it ran. Null on a tool step that failed; the reason is in `message`.
+   */
+  toolRef?: string | null;
+  toolArgs?: Record<string, string> | null;
+  toolOutput?: string | null;
 }
 
 export interface RunDetail extends RunSummary {

@@ -5,6 +5,7 @@ import io.appium.java_client.AppiumBy
 import io.appium.java_client.android.AndroidDriver
 import io.appium.java_client.android.options.UiAutomator2Options
 import org.openqa.selenium.By
+import org.openqa.selenium.OutputType
 import org.openqa.selenium.TimeoutException
 import org.openqa.selenium.WebElement
 import org.openqa.selenium.support.ui.ExpectedConditions
@@ -42,6 +43,14 @@ class AppiumUiDriver(
         runCatching { driver.terminateApp(pkg) }
         driver.activateApp(pkg)
     }
+
+    // Both swallow everything: they run while a test is already failing, and a dead session
+    // here must surface as "no diagnostic" rather than masking the real failure.
+    override fun screenshot(): ByteArray? =
+        runCatching { driver.getScreenshotAs(OutputType.BYTES) }.getOrNull()
+
+    override fun pageSource(): String? =
+        runCatching { driver.pageSource }.getOrNull()
 
     private fun toBy(strategy: LocatorStrategy, value: String): By = when (strategy) {
         LocatorStrategy.ACCESSIBILITY_ID -> AppiumBy.accessibilityId(value)

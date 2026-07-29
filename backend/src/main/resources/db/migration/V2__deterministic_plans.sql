@@ -8,9 +8,9 @@
 --    stops invalidating every plan on the app version.
 --
 --    Existing rows get '' — a value no real digest can take, so every pre-existing plan
---    reads as stale on its next resolve. That is the intended outcome: those plans were
---    generated under the old key and nobody has confirmed their mapping under the new
---    rules. The tester reviews, then DELETEs to accept a fresh generation.
+--    re-plans once on its next resolve and is stable from then on. Those plans were
+--    generated under the old key, so their dependency set was never recorded and cannot be
+--    reconstructed; regenerating is the only way to establish one.
 --
 -- 2. execution_runs.heal_attempts is gone, and the HEALED status with it. A run now
 --    either passed or failed. Historical HEALED rows were passes that needed a replan

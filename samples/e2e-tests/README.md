@@ -105,6 +105,29 @@ Select a subset by tag (`login.test.md` is tagged `smoke, auth`):
 JUnit dynamic tests cannot carry native `@Tag`s, hence the system property (or `AGENTIC_TAGS`)
 rather than `includeTags`.
 
+## Domain tools
+
+`src/test/kotlin/com/agentictest/samples/tools/DeviceTools.kt` registers two, both via `adb`
+and both non-destructive:
+
+| ref | what it does |
+| --- | --- |
+| `device.battery_level` | reads the phone's charge — no parameters, the minimal example |
+| `device.deep_link` | opens a URL as an incoming intent — one required parameter, `url` |
+
+They are wired up by one line each in
+`src/test/resources/META-INF/services/com.agentictest.test.tools.AgenticTool`. On the next run
+they appear under **tools** in the web UI, scoped to the app version the suite resolved against;
+before the first run that section is empty, because the backend only learns about a tool when
+the suite tells it.
+
+No `.test.md` here calls one yet — `adb` tools are the demonstration vehicle, not the point, and
+a sample suite that mutates device state is a poor introduction. To try it, add a step in plain
+English that the UI cannot satisfy ("open the deep link mydemoapp://catalog/1") and the planner
+will ground it to `CALL_TOOL device.deep_link` with the URL as an argument. The full design is in
+[AGENTS.md](../../AGENTS.md#custom-domain-tools); a real suite's tools reach whatever the app
+under test controls, and carry that vendor's SDK as a dependency of this module.
+
 ## What a correct M1 looks like
 
 The checks worth running once, in order:
@@ -116,19 +139,24 @@ The checks worth running once, in order:
 3. **Unrelated curation changes nothing** — ignore an element on a screen the login test
    never touches. The next run is still `fromCache=true` with no Anthropic call. Curation
    must not disturb a plan that doesn't depend on what you curated.
-4. **Touching a referenced element stops the run** — ignore the login button, or edit its
-   description. The next run fails with a **409** `plan_stale` naming what moved, *before*
-   the device is driven. It is not re-planned: whether the mapping still holds is your
-   call. `DELETE /api/plans/{id}` to accept a fresh plan, then re-run — the new plan is
-   `generation 2`.
-5. **Ungroundable step is loud** — with the login button still ignored, delete the plan and
-   re-run so it has to plan from scratch. Expect either a valid alternative plan or a clear
+4. **Touching a referenced element re-plans, and only that test** — edit the login button's
+   description. The next run supersedes the plan and generates `generation 2`; the backend
+   logs one line naming what drifted. The run after that is a cache hit again — a re-plan
+   happens once, not every run.
+5. **Ungroundable step is loud** — ignore the login button entirely and re-run. The re-plan
+   has to ground on something else, so expect either a valid alternative plan or a clear
    422 "cannot ground step". A silently wrong plan is the failure mode this design rejects;
    if you see one, that is a bug worth filing.
 6. **A broken locator is not a planning problem** — corrupt the login button's primary
    locator (edit its value in the UI). The plan is untouched and stays cached, because
    locators are not part of its dependency fingerprint. The run either recovers via a
    fallback locator or fails at that step. Nothing is re-planned; fix the locator.
+7. **A failure is diagnosable from the UI** — with that locator still broken (delete every
+   fallback so the step really cannot resolve), run and open the run under **runs**. The
+   failing frame shows the screen *the device was actually on*, labelled "actual screen at
+   failure", with a **page source** link beside it — not the repository's picture of the
+   screen the plan expected. That distinction is the whole point: it is what separates "the
+   element moved" from "the app never got here".
 
 ## Troubleshooting
 
@@ -138,5 +166,4 @@ The checks worth running once, in order:
 | Suite passes instantly with 0 tests | No `*.test.md` found — `testsDir` is resolved against the Gradle project dir, i.e. `samples/e2e-tests` |
 | 404 from `/api/plans/resolve` | The `appName`/`appVersion` pair does not exist in the repository — step 2 above |
 | 422 "cannot ground step" | The step describes an element that is not in the repository (or is ignored). Capture or restore it |
-| 409 "plan stale" | An element the stored plan references changed meaning or left the repository. Review the mapping, then `DELETE /api/plans/{id}` to re-plan |
 | Appium "invalid address of the remote server" at connect | The device is not attached or the driver failed to start; check `adb devices` |

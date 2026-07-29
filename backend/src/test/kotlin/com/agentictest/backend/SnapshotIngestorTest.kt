@@ -9,6 +9,7 @@ import com.agentictest.model.LocatorStrategy
 import com.agentictest.model.SnapshotElement
 import com.agentictest.model.SnapshotManifest
 import com.agentictest.model.TokenUsage
+import com.agentictest.model.UpdateViewRequest
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -21,13 +22,20 @@ import org.junit.jupiter.api.Test
  */
 class SnapshotIngestorTest {
 
-    private fun manifest(fp: String) = SnapshotManifest(
+    private fun manifest(fp: String, vararg extra: String) = SnapshotManifest(
         fingerprint = fp,
         suggestedSlug = "screen",
-        elements = listOf(
-            SnapshotElement("EditText", ElementKind.INPUT, null, listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, "user", 0))),
-            SnapshotElement("Button: Sign in", ElementKind.BUTTON, null, listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, "btn", 0))),
-        ),
+        elements = listOf(element("EditText", "user"), element("Button: Sign in", "btn")) +
+            extra.map { element("TextView", it) },
+    )
+
+    /** Identity keys as `ElementIdentity` emits them — what a re-capture reconciles on. */
+    private fun element(description: String, resourceId: String) = SnapshotElement(
+        description = description,
+        kind = ElementKind.BUTTON,
+        boundingBox = null,
+        locators = listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, resourceId, 0)),
+        identityKey = "RESOURCE_ID:$resourceId#0",
     )
 
     /** Counts calls as well as recording them: naming is billed per call. */
@@ -38,8 +46,12 @@ class SnapshotIngestorTest {
         var calls = 0
             private set
 
+        /** What each call was actually asked to name — a re-capture must be handed a subset. */
+        val named = mutableListOf<List<String>>()
+
         override fun name(manifest: SnapshotManifest, screenshotPng: ByteArray?): NamedManifest {
             calls++
+            named += manifest.elements.map { it.identityKey }
             return NamedManifest(
                 manifest.copy(
                     viewDescription = "the sign-in screen",
@@ -98,12 +110,12 @@ class SnapshotIngestorTest {
     }
 
     /**
-     * The economics of the whole feature: `ingestSnapshot`'s dedup branch never re-ingests
-     * elements, so naming a re-capture would buy names that are immediately discarded —
-     * and would fight whatever curation has happened on that view since.
+     * The economics of the whole feature: ingest leaves the elements it already has alone,
+     * so naming a re-capture that revealed nothing would buy names that are discarded on
+     * arrival — and would fight whatever curation has happened on that view since.
      */
     @Test
-    fun `re-capturing a known screen does not call the namer`() = runBlocking {
+    fun `re-capturing a known screen with nothing new does not call the namer`() = runBlocking {
         val rig = TestRig()
         val version = rig.repo.createVersion(rig.repo.createApp("demo", "android").id, "1.0")
         val namer = RecordingNamer(listOf("username_field", "sign_in_button"))
@@ -114,7 +126,67 @@ class SnapshotIngestorTest {
 
         assertTrue(first.created)
         assertEquals(first.viewId, second.viewId)
-        assertEquals(1, namer.calls, "the dedup branch must skip naming entirely")
+        assertEquals(0, second.elementsAdded)
+        assertEquals(1, namer.calls, "a re-capture that reveals nothing must skip naming entirely")
+    }
+
+    /**
+     * The same economics from the other side: a re-capture that *does* reveal something
+     * pays for exactly what it adds. Naming the whole manifest again would spend tokens
+     * proposing names for elements ingest is about to leave untouched.
+     */
+    @Test
+    fun `a re-capture names the elements it adds, and only those`() = runBlocking {
+        val rig = TestRig()
+        val version = rig.repo.createVersion(rig.repo.createApp("demo", "android").id, "1.0")
+        val namer = RecordingNamer(listOf("username_field", "sign_in_button"))
+        val ingestor = SnapshotIngestor(rig.repo, namer)
+
+        val first = ingestor.ingest(version.id, manifest("fp-1"), null, null, null)
+        val second = ingestor.ingest(version.id, manifest("fp-1", "promo"), null, null, null)
+
+        assertEquals(1, second.elementsAdded)
+        assertEquals(2, namer.calls)
+        assertEquals(listOf("RESOURCE_ID:promo#0"), namer.named[1], "only the new element goes to the model")
+        // The curated names from the first capture survive, and the new row is named by
+        // the second call's first slot.
+        assertEquals(
+            listOf("sign_in_button", "username_field", "username_field_2"),
+            rig.repo.listElements(first.viewId).map { it.slug }.sorted(),
+        )
+    }
+
+    /**
+     * A re-capture that spends tokens has to report them, or the operator is billed for a
+     * call they cannot see. This is the case that used to be impossible.
+     */
+    @Test
+    fun `a re-capture that adds elements reports what naming them cost`() = runBlocking {
+        val rig = TestRig()
+        val version = rig.repo.createVersion(rig.repo.createApp("demo", "android").id, "1.0")
+        val ingestor = SnapshotIngestor(rig.repo, RecordingNamer(listOf("username_field", "sign_in_button")))
+
+        ingestor.ingest(version.id, manifest("fp-1"), null, null, null)
+        val second = ingestor.ingest(version.id, manifest("fp-1", "promo"), null, null, null)
+
+        assertEquals(TokenUsage(inputTokens = 1200, outputTokens = 340), second.tokenUsage)
+    }
+
+    /**
+     * The view description belongs to the capture that saw the whole screen — or to the
+     * operator who wrote it. A namer looking at a one-element subset must not overwrite it.
+     */
+    @Test
+    fun `a re-capture does not rewrite the view description`() = runBlocking {
+        val rig = TestRig()
+        val version = rig.repo.createVersion(rig.repo.createApp("demo", "android").id, "1.0")
+        val ingestor = SnapshotIngestor(rig.repo, RecordingNamer(listOf("username_field", "sign_in_button")))
+
+        val first = ingestor.ingest(version.id, manifest("fp-1"), null, null, null)
+        rig.repo.updateView(first.viewId, UpdateViewRequest(description = "hand-written by the operator"))
+        ingestor.ingest(version.id, manifest("fp-1", "promo"), null, null, null)
+
+        assertEquals("hand-written by the operator", rig.repo.getView(first.viewId).description)
     }
 
     /**

@@ -90,6 +90,17 @@ data class SnapshotElement(
      * proposes names, keeps serializing the same payload it always did.
      */
     val slug: String = "",
+    /**
+     * Stable identity of this element *across captures of the same screen*, which is what
+     * lets a re-capture add newly-revealed elements instead of either duplicating the ones
+     * already stored or discarding the new ones.
+     *
+     * Blank means "not reconcilable" — the element has nothing but the absolute-XPath
+     * fallback to identify it, which encodes a sibling index valid only at the scroll
+     * offset it was captured at. Ingest refuses to add those on a re-capture rather than
+     * risk a duplicate. See `ElementIdentity` in crawler-core for how it is derived.
+     */
+    val identityKey: String = "",
 )
 
 /** Elements + fingerprint half of a snapshot; the xml/png blobs are sent as multipart parts. */
@@ -134,6 +145,15 @@ data class SnapshotResult(
     val created: Boolean,
     val fingerprint: String,
     val tokenUsage: TokenUsage? = null,
+    /**
+     * How many element rows this capture added. Equal to the manifest size on a created
+     * view; on a re-capture it is the elements that were revealed this time and not last
+     * time — zero for the ordinary case of capturing the same screen twice.
+     *
+     * Reported because additive ingest is otherwise invisible: without it a re-capture
+     * that quietly gained nine list rows looks exactly like one that gained nothing.
+     */
+    val elementsAdded: Int = 0,
 )
 
 // ---------------------------------------------------------------------------
@@ -173,6 +193,62 @@ data class CaptureRequest(val suggestedSlug: String)
 // Planner API (test-library <-> backend)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Custom domain tools (test-library -> backend -> planner, and the web catalog)
+// ---------------------------------------------------------------------------
+
+/**
+ * One argument of a [ToolDto]. [description] is what the planner reads to decide what to put
+ * here, so it is worth writing as carefully as an element description — it is grounding data,
+ * not documentation.
+ *
+ * [example] is optional and purely illustrative; it is rendered into the planner's context to
+ * pin down a format ("2024-03-01", "mow") that prose struggles to convey.
+ */
+@Serializable
+data class ToolParamDto(
+    val name: String,
+    val description: String,
+    val required: Boolean = true,
+    val example: String? = null,
+)
+
+/**
+ * A domain tool the test suite makes available to the planner: something the app under test
+ * cannot do to itself, like commanding the device the app controls or seeding a backend.
+ *
+ * Declared in the suite's own code (`AgenticTool` in `:test-library`), discovered at runtime and
+ * sent with every [ResolveRequest]. The backend never executes one — it only grounds plans
+ * against the manifest and keeps the last-seen copy so the web UI has a catalog to show.
+ * Execution happens in the test process, which is the only place that can reach the domain.
+ */
+@Serializable
+data class ToolDto(
+    /** `namespace.tool`, e.g. `mower.dock`. Unique within an app version. */
+    val ref: String,
+    /** What the tool does, in the terms the Markdown would use. The planner grounds on this. */
+    val description: String,
+    val parameters: List<ToolParamDto> = emptyList(),
+)
+
+/**
+ * A catalog row for the web UI: the tool as last registered, plus who is using it.
+ *
+ * [lastSeenAt] is when a resolve last carried this tool, which is how a tool that was deleted
+ * from the suite stays visible-but-stale rather than silently disappearing — plans that call it
+ * are still in the database, and a vanished tool is exactly what someone debugging needs to see.
+ */
+@Serializable
+data class ToolCatalogEntryDto(
+    val ref: String,
+    val description: String,
+    val parameters: List<ToolParamDto> = emptyList(),
+    val appVersionId: String,
+    val lastSeenAt: Long,
+    /** Test keys of ACTIVE plans with a CALL_TOOL step naming this tool. */
+    val usedByTests: List<String> = emptyList(),
+)
+
 @Serializable
 data class ResolveRequest(
     val testKey: String,
@@ -182,6 +258,14 @@ data class ResolveRequest(
     val appName: String,
     /** Version under test — supplied by the runner from CI/config, never authored in Markdown. */
     val appVersionLabel: String,
+    /**
+     * Domain tools this suite has registered. Sent on every resolve rather than configured
+     * server-side: the tools *are* code on the runner's classpath, so the runner is the only
+     * thing that can state them without drifting from what will actually execute.
+     *
+     * Defaulted empty so a suite with no tools serializes exactly the payload it always did.
+     */
+    val tools: List<ToolDto> = emptyList(),
 )
 
 /** A repo slug resolved to its ordered locator candidates, sent alongside the plan. */
@@ -200,12 +284,25 @@ data class ResolveResponse(
     val resolvedElements: List<ResolvedElement>,
 )
 
+/**
+ * What happened to one step. The two blob hashes are captured **only for the step that failed**
+ * — the screen as it actually was, which is the one thing the repository cannot tell you.
+ * Null on every passing step, and also on a failing one whose device could not be read.
+ */
 @Serializable
 data class StepResultReport(
     val stepId: String,
     val usedLocatorId: String? = null,
     val passed: Boolean,
     val message: String? = null,
+    val failureScreenshotBlob: String? = null,
+    val failurePageSourceBlob: String? = null,
+    /**
+     * What a CALL_TOOL step's tool reported back. Null for every other action, and for a tool
+     * that failed — the reason is in [message] then. This is the only trace a tool step leaves:
+     * unlike a UI step there is no screenshot that shows whether it worked.
+     */
+    val toolOutput: String? = null,
 )
 
 @Serializable
@@ -226,6 +323,68 @@ data class StoredPlanDto(
     val model: String,
     val createdAt: Long,
     val plan: Plan,
+)
+
+/**
+ * One row of the runs list. Deliberately cheap — no step detail, no plan JSON — so the list
+ * stays one query regardless of how many steps the plans have.
+ *
+ * `stepCount` is the plan's length; `failedStepId` is the step that stopped the run. A PASSED
+ * run attempted all of them, so the list can render "n of n" without loading the steps.
+ */
+@Serializable
+data class ExecutionRunSummaryDto(
+    val id: String,
+    val planId: String,
+    val testKey: String,
+    val status: RunStatus,
+    val createdAt: Long,
+    val stepCount: Int,
+    val failedStepId: String? = null,
+)
+
+/**
+ * A plan step joined to how it actually went. `description`/`action`/`targetElementRef` come
+ * from the stored plan JSON, the rest from `step_results`.
+ */
+@Serializable
+data class RunStepDto(
+    val stepId: String,
+    val description: String,
+    val action: Action,
+    val targetElementRef: String? = null,
+    val inputData: String? = null,
+    val passed: Boolean,
+    val message: String? = null,
+    val usedLocatorId: String? = null,
+    /** Captured at the moment this step failed; served from `GET /api/blobs/{hash}`. */
+    val failureScreenshotBlob: String? = null,
+    val failurePageSourceBlob: String? = null,
+    /** CALL_TOOL only: the tool that was invoked, the arguments it got, and what it reported. */
+    val toolRef: String? = null,
+    val toolArgs: Map<String, String>? = null,
+    val toolOutput: String? = null,
+)
+
+/**
+ * A run with its steps. `steps` holds only the steps that were **attempted** — execution stops
+ * at the first failure, so a failed run has fewer steps than `stepCount`, and the difference is
+ * the part of the plan that never ran. Neither passed nor failed is the honest reading of those,
+ * which is why they are absent rather than reported as skipped.
+ */
+@Serializable
+data class ExecutionRunDetailDto(
+    val id: String,
+    val planId: String,
+    val testKey: String,
+    val status: RunStatus,
+    val createdAt: Long,
+    val stepCount: Int,
+    val failedStepId: String? = null,
+    val appVersionId: String,
+    val model: String,
+    val generation: Int,
+    val steps: List<RunStepDto>,
 )
 
 @Serializable

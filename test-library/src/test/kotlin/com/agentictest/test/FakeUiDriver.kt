@@ -19,6 +19,13 @@ class FakeUiDriver : UiDriver {
     override fun pressBack() {}
     override fun hideKeyboard() {}
     override fun resetApp() { resetCount++ }
+
+    /** Settable to null so a test can model a device that has stopped answering. */
+    var screenshotBytes: ByteArray? = byteArrayOf(1, 2, 3)
+    var pageSourceXml: String? = "<hierarchy/>"
+
+    override fun screenshot(): ByteArray? = screenshotBytes
+    override fun pageSource(): String? = pageSourceXml
 }
 
 class FakeUiElement(val id: String) : UiElement {

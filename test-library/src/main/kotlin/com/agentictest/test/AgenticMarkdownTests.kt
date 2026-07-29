@@ -4,6 +4,7 @@ import com.agentictest.test.client.PlanClient
 import com.agentictest.test.driver.AppiumUiDriver
 import com.agentictest.test.md.MarkdownTestParser
 import com.agentictest.test.md.ParsedTest
+import com.agentictest.test.tools.ToolRegistry
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DynamicTest
@@ -29,12 +30,17 @@ abstract class AgenticMarkdownTests {
 
     private lateinit var config: AgenticConfig
     private lateinit var planClient: PlanClient
+    private lateinit var tools: ToolRegistry
     private var driver: AppiumUiDriver? = null
 
     @BeforeAll
     fun setUp() {
         config = AgenticConfig.load()
         planClient = PlanClient(config.backendUrl)
+        // Discovered once for the whole suite: the manifest is rendered into the planner's
+        // cached prompt prefix, so it must be identical for every test in the run.
+        tools = ToolRegistry.discover()
+        if (!tools.isEmpty()) logger.info("Registered domain tools: {}", tools.refs.sorted().joinToString(", "))
         driver = AppiumUiDriver.connect(config.appiumUrl, config.appCapabilities)
     }
 
@@ -54,7 +60,7 @@ abstract class AgenticMarkdownTests {
             .filter { includeTags.isEmpty() || it.tags.any { tag -> tag in includeTags } }
             .map { parsed: ParsedTest ->
                 DynamicTest.dynamicTest(parsed.name) {
-                    AgenticTestRunner(config, planClient, driver!!).run(parsed)
+                    AgenticTestRunner(config, planClient, driver!!, tools).run(parsed)
                 }
             }
     }
@@ -68,5 +74,9 @@ abstract class AgenticMarkdownTests {
                 .sortedBy { it.toString() }
                 .toList()
         }
+    }
+
+    private companion object {
+        private val logger = org.slf4j.LoggerFactory.getLogger(AgenticMarkdownTests::class.java)
     }
 }

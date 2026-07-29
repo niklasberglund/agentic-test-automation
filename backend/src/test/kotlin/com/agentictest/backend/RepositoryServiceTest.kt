@@ -18,13 +18,24 @@ import org.junit.jupiter.api.Test
 
 class RepositoryServiceTest {
 
-    private fun manifest(fp: String, slug: String = "screen") = SnapshotManifest(
+    private fun manifest(fp: String, slug: String = "screen", vararg extra: String) = SnapshotManifest(
         fingerprint = fp,
         suggestedSlug = slug,
-        elements = listOf(
-            SnapshotElement("user field", ElementKind.INPUT, null, listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, "user", 0))),
-            SnapshotElement("login btn", ElementKind.BUTTON, null, listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, "btn", 0))),
-        ),
+        elements = listOf(element("user field", "user"), element("login btn", "btn")) +
+            extra.map { element("$it field", it) },
+    )
+
+    /**
+     * Identity keys are what the dedup branch reconciles on, so a manifest built by hand
+     * has to carry them or it exercises the "not reconcilable" refusal instead of the
+     * behaviour under test. The shape matches what `ElementIdentity` emits.
+     */
+    private fun element(description: String, resourceId: String) = SnapshotElement(
+        description = description,
+        kind = ElementKind.INPUT,
+        boundingBox = null,
+        locators = listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, resourceId, 0)),
+        identityKey = "RESOURCE_ID:$resourceId#0",
     )
 
     @Test
@@ -59,10 +70,13 @@ class RepositoryServiceTest {
     }
 
     /**
-     * The invariant the web UI's "ignore" feature rests on: curation must survive the
-     * next capture of the same screen. It holds because `ingestSnapshot`'s dedup branch
-     * only refreshes the blobs — if that branch ever grows an element-refresh step,
-     * ignored elements would silently come back and this test is what catches it.
+     * The invariant the web UI's "ignore" feature rests on: curation must survive the next
+     * capture of the same screen.
+     *
+     * This is the sharp edge of additive ingest. The dedup branch *does* write elements
+     * now, and the thing it must never do is treat an ignored element as missing and add
+     * it back as a fresh ACTIVE row — the operator would ignore it, capture again, and
+     * watch it return. Matching is on identity key, which an archived row still has.
      */
     @Test
     fun `archiving survives a re-capture of the same view`() {
@@ -81,6 +95,114 @@ class RepositoryServiceTest {
         assertEquals(ElementStatus.ARCHIVED, rig.repo.getElement(ignored.id).status)
         assertEquals(1, rig.repo.listElements(view.viewId).size, "the ignored element must stay ignored")
         assertEquals(2, rig.repo.listElements(view.viewId, includeArchived = true).size, "and must not be duplicated")
+    }
+
+    /**
+     * The point of the whole feature: a screen captured twice is the *union* of what the
+     * two captures saw, so anything below the fold the first time can be reached by
+     * capturing again further down.
+     */
+    @Test
+    fun `a re-capture adds the elements it revealed and leaves the rest alone`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+        val before = rig.repo.listElements(view.viewId).associateBy { it.id }
+
+        val again = rig.repo.ingestSnapshot(version.id, manifest("fp-1", "screen", "promo", "footer"), null, null)
+
+        assertFalse(again.created)
+        assertEquals(2, again.elementsAdded)
+        assertEquals(4, rig.repo.listElements(view.viewId).size)
+        // The originals are the same rows, not replacements: same ids, same slugs.
+        val after = rig.repo.listElements(view.viewId).associateBy { it.id }
+        before.forEach { (id, element) ->
+            assertEquals(element.slug, after[id]?.slug, "an element already stored must not be rewritten")
+        }
+    }
+
+    /** Capturing the same screen twice is the ordinary case and must stay a no-op. */
+    @Test
+    fun `a re-capture that reveals nothing adds nothing`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        val again = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        assertEquals(0, again.elementsAdded)
+        assertEquals(2, rig.repo.listElements(view.viewId).size)
+    }
+
+    /**
+     * An element identifiable only by absolute XPath cannot be told apart from one already
+     * stored — the XPath encodes a sibling index valid only at the scroll offset it was
+     * captured at. Adding it would risk a duplicate, which silently splits a plan's
+     * grounding, so ingest refuses. A missing element is the cheaper mistake.
+     */
+    @Test
+    fun `a re-capture skips elements with no stable identity`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        val anonymous = SnapshotElement(
+            description = "a row with nothing but an xpath",
+            kind = ElementKind.TEXT,
+            boundingBox = null,
+            locators = listOf(CreateLocatorRequest(LocatorStrategy.XPATH, "/hierarchy/x[3]", 99)),
+            identityKey = "",
+        )
+        val withAnonymous = manifest("fp-1").let { it.copy(elements = it.elements + anonymous) }
+        val again = rig.repo.ingestSnapshot(version.id, withAnonymous, null, null)
+
+        assertEquals(0, again.elementsAdded)
+        assertEquals(2, rig.repo.listElements(view.viewId).size)
+    }
+
+    /**
+     * Pre-V4 rows have no identity, so every element of a re-capture would look new and the
+     * view would double. Such a view stays on the old blobs-only path until it is deleted
+     * and captured fresh.
+     */
+    @Test
+    fun `a view captured before identity keys is left on the blobs-only path`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+        rig.clearIdentityKeys(view.viewId)
+
+        val again = rig.repo.ingestSnapshot(version.id, manifest("fp-1", "screen", "promo"), "shot2", "src2")
+
+        assertEquals(0, again.elementsAdded)
+        assertEquals(2, rig.repo.listElements(view.viewId).size, "a legacy view must not double")
+        assertEquals("shot2", rig.repo.getView(view.viewId).screenshotBlob, "blobs still refresh")
+    }
+
+    /**
+     * A slug added by a re-capture has to be unique against what is already stored, not
+     * just against the rest of this manifest — it is half of the `view.element` ref a plan
+     * targets, and the DB has a unique index on (view_id, slug).
+     */
+    @Test
+    fun `an added element cannot take a slug an existing one holds`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        // "element_1" is what the first capture's first element already took.
+        val collides = element("a newly revealed row", "promo").copy(slug = "element_1")
+        val withCollision = manifest("fp-1").let { it.copy(elements = it.elements + collides) }
+        rig.repo.ingestSnapshot(version.id, withCollision, null, null)
+
+        val slugs = rig.repo.listElements(view.viewId).map { it.slug }
+        assertEquals(slugs.size, slugs.toSet().size, "slugs must stay unique within the view")
+        assertTrue(slugs.contains("element_1_2"))
     }
 
     /**

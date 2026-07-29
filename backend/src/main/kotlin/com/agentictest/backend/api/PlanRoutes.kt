@@ -33,4 +33,18 @@ fun Route.planRoutes(planner: PlannerService, @Suppress("UNUSED_PARAMETER") json
         planner.reportRun(req)
         call.respond(HttpStatusCode.Accepted)
     }
+
+    get("/api/execution-runs") {
+        call.respond(planner.listRuns())
+    }
+
+    get("/api/execution-runs/{id}") {
+        call.respond(planner.getRun(call.parameters["id"]!!))
+    }
+
+    // Read-only by design. Tools are declared in the test suite's code and registered by running
+    // it; a write route here would let the catalog claim a tool that does not exist.
+    get("/api/app-versions/{id}/tools") {
+        call.respond(planner.tools.list(call.parameters["id"]!!))
+    }
 }

@@ -13,5 +13,9 @@ dependencies {
     implementation(libs.snakeyaml)
     implementation(libs.slf4j.api)
 
+    // Lets PlanClient be driven by a scripted HTTP engine, so the runner's reporting and
+    // failure-capture paths are testable without a backend.
+    testImplementation(libs.ktor.client.mock)
+
     testRuntimeOnly(libs.logback.classic)
 }

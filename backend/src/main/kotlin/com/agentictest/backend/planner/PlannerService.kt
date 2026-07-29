@@ -8,6 +8,8 @@ import com.agentictest.backend.db.TestDefinitions
 import com.agentictest.backend.repo.NotFoundException
 import com.agentictest.backend.repo.RepoView
 import com.agentictest.backend.repo.RepositoryService
+import com.agentictest.model.ExecutionRunDetailDto
+import com.agentictest.model.ExecutionRunSummaryDto
 import com.agentictest.model.PLAN_SCHEMA_VERSION
 import com.agentictest.model.Plan
 import com.agentictest.model.PlanStatus
@@ -16,6 +18,9 @@ import com.agentictest.model.ReportRunRequest
 import com.agentictest.model.ResolveRequest
 import com.agentictest.model.ResolveResponse
 import com.agentictest.model.ResolvedElement
+import com.agentictest.model.RunStatus
+import com.agentictest.model.RunStepDto
+import com.agentictest.model.ToolDto
 import org.jetbrains.exposed.sql.Database
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
@@ -32,21 +37,32 @@ class PlannerService(
     private val claudeClient: ClaudeClient,
     private val json: Json,
     private val db: Database,
+    val tools: ToolCatalog = ToolCatalog(db, json),
 ) {
 
     /**
-     * Resolve a test to a plan. Exactly three outcomes, and only one of them calls the model:
+     * Resolve a test to a plan. Three outcomes:
      *
-     * - **Cache hit, dependencies intact** → the stored plan, verbatim. The overwhelmingly
-     *   common case, and the reason plans are reproducible: the same Markdown against the
-     *   same repository executes the same steps forever.
-     * - **Cache miss** → generate, validate, store, run. First generation is trusted; the
-     *   mapping it produced is what every later run replays.
-     * - **Cache hit, dependencies moved** → [PlanStaleException]. Never a silent re-plan.
-     *   An element the plan names changed meaning or left the repository, so the mapping a
-     *   human accepted may no longer be the right one. Deciding that is the tester's job:
-     *   fix the Markdown or the repository, or `DELETE /api/plans/{id}` to accept a fresh
-     *   generation on the next run.
+     * - **Cache hit, dependencies intact** → the stored plan, verbatim, zero LLM. The
+     *   overwhelmingly common case, and what makes a plan reproducible: the same Markdown
+     *   against an unchanged repository executes the same steps forever.
+     * - **Cache miss** → generate, validate, store, run.
+     * - **Cache hit, dependencies moved** → re-plan, superseding the stored plan at
+     *   `generation + 1`. An element the plan names changed meaning or left the repository,
+     *   so the mapping was made against something that no longer exists.
+     *
+     * Note what the third case is *not*: it is not "any repository change re-plans". Only the
+     * elements this plan actually references count, so curating an unrelated screen leaves the
+     * plan alone (see [PlanCacheKey] and [PlanDependencies]). That is the whole determinism
+     * property, and it holds without a human in the loop.
+     *
+     * A re-plan is logged with the drift that caused it, because it is the one moment a test's
+     * steps change without anyone editing the Markdown.
+     *
+     * Domain tools travel on the request ([ResolveRequest.tools]) and are treated as a second
+     * grounding source alongside the element repository: rendered into the prompt, checked by
+     * [PlanValidator], and folded into the dependency fingerprint. They are recorded in the
+     * [ToolCatalog] purely so the web UI has something to show between runs.
      */
     fun resolve(request: ResolveRequest): ResolveResponse {
         val app = repo.findAppByName(request.appName)
@@ -54,21 +70,36 @@ class PlannerService(
         val version = repo.findVersion(app.id, request.appVersionLabel)
             ?: throw NotFoundException("app version ${request.appName}/${request.appVersionLabel} not found — populate the repository first")
         upsertTestDefinition(version.id, request.testKey, request.nlName, request.nlSteps)
+        tools.record(version.id, request.tools)
 
         val repoViews = repo.activeRepo(version.id)
-        val cacheKey = PlanCacheKey.compute(request.nlName, request.nlSteps, version.id, claudeClient.model)
+        val toolManifest = request.tools
+        val cacheKey = PlanCacheKey.compute(
+            request.nlName, request.nlSteps, version.id, claudeClient.model,
+            promptVersion = PlanPromptBuilder.promptVersion(toolManifest.isNotEmpty()),
+        )
 
-        findActivePlan(cacheKey)?.let { stored ->
-            val current = PlanDependencies.fingerprint(stored.plan, repoViews)
-            if (current != stored.dependencyFingerprint) {
-                throw PlanStaleException(stored.id, request.testKey, PlanDependencies.describeDrift(stored.plan, repoViews))
+        val stored = findActivePlan(cacheKey)
+        if (stored != null) {
+            val current = PlanDependencies.fingerprint(stored.plan, repoViews, toolManifest)
+            if (current == stored.dependencyFingerprint) {
+                return ResolveResponse(stored.id, fromCache = true, plan = stored.plan, resolvedElements = resolveElements(stored.plan, repoViews))
             }
-            return ResolveResponse(stored.id, fromCache = true, plan = stored.plan, resolvedElements = resolveElements(stored.plan, repoViews))
+            logger.info(
+                "Re-planning '{}' (plan {} → generation {}): {}",
+                request.testKey, stored.id, stored.generation + 1,
+                PlanDependencies.describeDrift(stored.plan, repoViews, stored.dependencyFingerprint, toolManifest)
+                    .joinToString("; "),
+            )
+            tx { Plans.update({ Plans.id eq stored.id }) { it[status] = PlanStatus.INVALIDATED.name } }
         }
 
-        val steps = generateValidatedSteps(request.nlName, request.nlSteps, repoViews, extraFeedback = null)
+        val steps = generateValidatedSteps(request.nlName, request.nlSteps, repoViews, toolManifest, extraFeedback = null)
         val plan = Plan(PLAN_SCHEMA_VERSION, request.testKey, version.id, steps)
-        val planId = insertPlan(cacheKey, request.testKey, version.id, plan, repoViews, generation = nextGeneration(cacheKey))
+        val planId = insertPlan(
+            cacheKey, request.testKey, version.id, plan, repoViews, toolManifest,
+            generation = nextGeneration(cacheKey),
+        )
         return ResolveResponse(planId, fromCache = false, plan = plan, resolvedElements = resolveElements(plan, repoViews))
     }
 
@@ -90,6 +121,9 @@ class PlannerService(
                     it[usedLocatorId] = sr.usedLocatorId
                     it[passed] = if (sr.passed) 1 else 0
                     it[message] = sr.message
+                    it[failureScreenshotBlob] = sr.failureScreenshotBlob
+                    it[failurePageSourceBlob] = sr.failurePageSourceBlob
+                    it[toolOutput] = sr.toolOutput?.take(4096)
                 }
                 sr.usedLocatorId?.let { locId ->
                     val col = if (sr.passed) Locators.successCount else Locators.failureCount
@@ -100,6 +134,90 @@ class PlannerService(
                 }
             }
         }
+    }
+
+    /**
+     * Newest first. Three queries regardless of how many runs there are — the runs, their plans,
+     * and the failed step of each — rather than one per row.
+     */
+    fun listRuns(): List<ExecutionRunSummaryDto> = tx {
+        val runs = ExecutionRuns.selectAll().orderBy(ExecutionRuns.createdAt to SortOrder.DESC).toList()
+        if (runs.isEmpty()) return@tx emptyList()
+
+        val runIds = runs.map { it[ExecutionRuns.id] }
+        val plans = Plans.selectAll()
+            .where { Plans.id inList runs.map { r -> r[ExecutionRuns.planId] }.distinct() }
+            .associate { it[Plans.id] to (it[Plans.testKey] to json.decodeFromString(Plan.serializer(), it[Plans.planJson])) }
+        // Execution stops at the first failure, so there is at most one failed row per run.
+        val failedStepIds = StepResults.selectAll()
+            .where { (StepResults.runId inList runIds) and (StepResults.passed eq 0) }
+            .associate { it[StepResults.runId] to it[StepResults.stepId] }
+
+        runs.map { row ->
+            val plan = plans[row[ExecutionRuns.planId]]
+            ExecutionRunSummaryDto(
+                id = row[ExecutionRuns.id],
+                planId = row[ExecutionRuns.planId],
+                // Plans are only ever soft-invalidated, so a missing one means the row was
+                // removed out of band. Surface the run rather than dropping it.
+                testKey = plan?.first ?: "(unknown plan)",
+                status = RunStatus.valueOf(row[ExecutionRuns.status]),
+                createdAt = row[ExecutionRuns.createdAt],
+                stepCount = plan?.second?.steps?.size ?: 0,
+                failedStepId = failedStepIds[row[ExecutionRuns.id]],
+            )
+        }
+    }
+
+    /** One run with its attempted steps, each plan step joined to how it went. */
+    fun getRun(runId: String): ExecutionRunDetailDto = tx {
+        val run = ExecutionRuns.selectAll().where { ExecutionRuns.id eq runId }.firstOrNull()
+            ?: throw NotFoundException("run $runId not found")
+        val planRow = Plans.selectAll().where { Plans.id eq run[ExecutionRuns.planId] }.firstOrNull()
+            ?: throw NotFoundException("plan ${run[ExecutionRuns.planId]} for run $runId not found")
+
+        val plan = json.decodeFromString(Plan.serializer(), planRow[Plans.planJson])
+        val results = StepResults.selectAll()
+            .where { StepResults.runId eq runId }
+            .associateBy { it[StepResults.stepId] }
+
+        // Plan order, attempted steps only — a step with no result never ran.
+        val steps = plan.steps.mapNotNull { step ->
+            results[step.id]?.let { result ->
+                RunStepDto(
+                    stepId = step.id,
+                    description = step.description,
+                    action = step.action,
+                    // An ASSERT carries its ref on the assertion, not on the step. Mirror
+                    // `Executor`'s fallback so the storyboard can resolve a screenshot for
+                    // an assert frame instead of drawing it blank.
+                    targetElementRef = step.targetElementRef ?: step.assertion?.targetElementRef,
+                    inputData = step.inputData,
+                    passed = result[StepResults.passed] == 1,
+                    message = result[StepResults.message],
+                    usedLocatorId = result[StepResults.usedLocatorId],
+                    failureScreenshotBlob = result[StepResults.failureScreenshotBlob],
+                    failurePageSourceBlob = result[StepResults.failurePageSourceBlob],
+                    toolRef = step.toolRef,
+                    toolArgs = step.toolArgs,
+                    toolOutput = result[StepResults.toolOutput],
+                )
+            }
+        }
+
+        ExecutionRunDetailDto(
+            id = run[ExecutionRuns.id],
+            planId = run[ExecutionRuns.planId],
+            testKey = planRow[Plans.testKey],
+            status = RunStatus.valueOf(run[ExecutionRuns.status]),
+            createdAt = run[ExecutionRuns.createdAt],
+            stepCount = plan.steps.size,
+            failedStepId = steps.firstOrNull { !it.passed }?.stepId,
+            appVersionId = planRow[Plans.appVersionId],
+            model = planRow[Plans.model],
+            generation = planRow[Plans.generation],
+            steps = steps,
+        )
     }
 
     fun listPlans(testKey: String?): List<com.agentictest.model.StoredPlanDto> = tx {
@@ -136,20 +254,22 @@ class PlannerService(
         nlName: String,
         nlSteps: List<String>,
         repoViews: List<RepoView>,
+        tools: List<ToolDto>,
         extraFeedback: String?,
     ): List<PlanStep> {
-        val repoContext = RepoContextRenderer.render(repoViews)
+        val repoContext = RepoContextRenderer.render(repoViews, tools)
+        val hasTools = tools.isNotEmpty()
 
-        var ctx = PlanPromptBuilder.context(nlName, nlSteps, repoContext, validationFeedback = extraFeedback)
+        var ctx = PlanPromptBuilder.context(nlName, nlSteps, repoContext, extraFeedback, hasTools)
         var steps = claudeClient.generateSteps(ctx)
-        var problems = PlanValidator.validate(steps, repoViews)
+        var problems = PlanValidator.validate(steps, repoViews, tools)
         if (problems.isEmpty()) return steps
 
         // One retry with validation errors appended to the prompt.
         val feedback = (listOfNotNull(extraFeedback) + problems).joinToString("\n")
-        ctx = PlanPromptBuilder.context(nlName, nlSteps, repoContext, validationFeedback = feedback)
+        ctx = PlanPromptBuilder.context(nlName, nlSteps, repoContext, feedback, hasTools)
         steps = claudeClient.generateSteps(ctx)
-        problems = PlanValidator.validate(steps, repoViews)
+        problems = PlanValidator.validate(steps, repoViews, tools)
         if (problems.isNotEmpty()) {
             throw UngroundableStepException("cannot ground step(s): " + problems.joinToString("; "))
         }
@@ -171,7 +291,7 @@ class PlannerService(
         }
     }
 
-    private data class StoredPlan(val id: String, val plan: Plan, val dependencyFingerprint: String)
+    private data class StoredPlan(val id: String, val plan: Plan, val dependencyFingerprint: String, val generation: Int)
 
     /**
      * Generation counts how many times a human has accepted a re-plan for this test —
@@ -195,6 +315,7 @@ class PlannerService(
                     id = it[Plans.id],
                     plan = json.decodeFromString(Plan.serializer(), it[Plans.planJson]),
                     dependencyFingerprint = it[Plans.dependencyFingerprint],
+                    generation = it[Plans.generation],
                 )
             }
     }
@@ -205,6 +326,7 @@ class PlannerService(
         appVersionId: String,
         plan: Plan,
         repoViews: List<RepoView>,
+        tools: List<ToolDto>,
         generation: Int,
     ): String = tx {
         val id = newId("plan")
@@ -218,9 +340,9 @@ class PlannerService(
             // Kept for provenance — "what did the whole repo look like when this was planned".
             // It is not what validity is judged on; dependencyFingerprint is.
             it[repoFingerprint] = repo.repoFingerprint(appVersionId)
-            it[dependencyFingerprint] = PlanDependencies.fingerprint(plan, repoViews)
+            it[dependencyFingerprint] = PlanDependencies.fingerprint(plan, repoViews, tools)
             it[model] = claudeClient.model
-            it[promptVersion] = PROMPT_VERSION
+            it[promptVersion] = PlanPromptBuilder.promptVersion(tools.isNotEmpty())
             it[Plans.generation] = generation
             it[createdAt] = System.currentTimeMillis()
         }
@@ -253,6 +375,8 @@ class PlannerService(
     private fun <T> tx(block: () -> T): T = transaction(db) { block() }
 
     companion object {
+        private val logger = org.slf4j.LoggerFactory.getLogger(PlannerService::class.java)
+
         private fun newId(prefix: String): String = "${prefix}_" + UUID.randomUUID().toString().replace("-", "").take(24)
     }
 }

@@ -15,6 +15,16 @@ interface UiDriver {
 
     /** Reset the app to a clean state between tests (terminate + activate). */
     fun resetApp()
+
+    /**
+     * What the screen actually looked like, for the failure report. Both are **nullable and must
+     * never throw**: they are called while a test is already failing, often because the device or
+     * driver is unhealthy, and losing the diagnostic must not replace the real failure with a
+     * capture failure. Null means "could not look", which the UI shows as an unavailable frame.
+     */
+    fun screenshot(): ByteArray?
+
+    fun pageSource(): String?
 }
 
 /** A located on-screen element. Being returned by [UiDriver.findOne] implies it is present. */

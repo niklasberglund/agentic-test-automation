@@ -58,9 +58,10 @@ frontend needs no base-URL config.
 
 `/api/apps`, `/api/apps/{id}/versions`, `/api/app-versions/{id}/views`,
 `/api/app-versions/{id}/snapshots`, `/api/views/{id}`, `/api/views/{id}/elements`,
-`/api/elements/{id}`, `/api/elements/{id}/locators`, `/api/blobs/{hash}`,
-`/api/plans`, `/api/plans/resolve`, `DELETE /api/plans/{id}`, `/api/execution-runs`,
-`/api/device-sessions` (+ `/{id}` and `/{id}/capture`).
+`/api/elements/{id}`, `/api/elements/{id}/locators`, `/api/blobs` (POST) + `/api/blobs/{hash}`,
+`/api/plans`, `/api/plans/resolve`, `DELETE /api/plans/{id}`,
+`/api/execution-runs` (+ `/{id}`), `/api/device-sessions` (+ `/{id}` and `/{id}/capture`),
+`/api/app-versions/{id}/tools` (GET only — see "Custom domain tools").
 
 There is no `/api/views` collection route — a 404 there is expected.
 
@@ -124,9 +125,11 @@ sign-in button.
 
 Rules that hold the design together:
 
-- **Naming runs only for a fingerprint that isn't already stored.** `ingestSnapshot`'s
-  dedup branch never re-ingests elements, so naming a re-capture would buy names that
-  are immediately discarded — and would fight the curation done on that view since.
+- **Naming runs only for the elements ingest is going to write** — the whole manifest for
+  a new fingerprint, and on a re-capture only the elements the view has never seen (see
+  [Additive ingest](#additive-ingest-a-re-capture-adds-what-it-revealed)). Anything else
+  buys names that are discarded on arrival, because ingest leaves stored elements alone —
+  and would fight the curation done on that view since.
 - **It cannot move inside `ingestSnapshot`**, which runs in a SQLite transaction.
   Holding the write lock across a multi-second HTTP call would stall every other write.
 - **A naming failure never fails a capture.** `ElementNamer`'s contract is total, and
@@ -147,12 +150,16 @@ Anything that spends tokens says so where it was spent. `ElementNamer` returns a
 toast (`web/src/components/Toasts.tsx`, via `useTokenToast` in `useCaptureView`), the CLI
 echoes a line.
 
-`tokenUsage` is **null, not zero**, when no model was reached — a deduped re-capture, a
-missing `ANTHROPIC_API_KEY`, or a namer that failed and fell back. That is what makes
-"this capture was free" distinguishable from "this capture used no tokens", which is not
-a thing, and it is why no toast appears on a re-capture. Pinned by
-`SnapshotIngestorTest.token usage rides back on the capture that spent it, and only that
-one`.
+`tokenUsage` is **null, not zero**, when no model was reached — a re-capture that revealed
+nothing new, a missing `ANTHROPIC_API_KEY`, or a namer that failed and fell back. That is
+what makes "this capture was free" distinguishable from "this capture used no tokens",
+which is not a thing, and it is why no toast appears on a re-capture of an unchanged
+screen. Pinned by `SnapshotIngestorTest.token usage rides back on the capture that spent
+it, and only that one`.
+
+`SnapshotResult.elementsAdded` rides along for the same reason: a re-capture that quietly
+gained nine list rows would otherwise be indistinguishable from one that gained nothing.
+The CLI echoes it; the web toast puts it in the message.
 
 The toast is generic: `useToasts().push` takes any transient notice, and `useTokenToast`
 is the wrapper that formats a `TokenUsage` and no-ops on null. Any future LLM-backed
@@ -174,9 +181,10 @@ container has. Note the ancestor test is `clickable` only — `scrollable` must 
 qualify, or every row inside a `RecyclerView` would vanish.
 
 *Scope limit:* `ViewFingerprint` hashes all parsed nodes, so this does **not** change
-view fingerprints. Re-capturing an existing screen still dedups, and the dedup branch
-never re-ingests elements — so **existing views keep their old element lists**. The
-heuristic only benefits newly-created views; existing noise is curated with the UI.
+view fingerprints. Re-capturing an existing screen still dedups, and re-capture is
+additive-only — it never *removes* an element — so **existing views keep the noise they
+were captured with**. The heuristic only benefits newly-created views; existing noise is
+curated with the UI.
 
 **2. Ignored by hand.** The UI says "Ignored"; the API and DB say
 `ElementStatus.ARCHIVED`. There is no `IGNORED` enum value — don't go looking for one.
@@ -190,9 +198,54 @@ On the canvas, an ignored element's box is drawn **only while its row is hovered
 (dashed, to read as excluded) — permanent boxes would undo the decluttering that
 ignoring it was for, but no box at all leaves you unable to see where it sits.
 
-Curation is durable: `ingestSnapshot`'s dedup branch only refreshes blobs, so ignoring
-survives re-capture. `RepositoryServiceTest.archiving survives a re-capture of the same
-view` pins that invariant — it is what the whole feature rests on.
+Curation is durable: a re-capture matches an ignored element by identity key and leaves it
+alone, so ignoring survives it. `RepositoryServiceTest.archiving survives a re-capture of
+the same view` pins that invariant — it is what the whole feature rests on, and it is the
+sharpest edge of additive ingest below. An ignored element must never be mistaken for a
+missing one and added back as a fresh ACTIVE row; the operator would ignore it, capture
+again, and watch it return.
+
+### Additive ingest: a re-capture adds what it revealed
+
+A single capture only ever sees one screenful. Anything below the fold of a scrollable
+screen used to be unreachable: capturing again further down either deduped (same
+fingerprint, elements discarded) or minted a second view of the same screen. So
+`ingestSnapshot`'s dedup branch **reconciles** rather than only refreshing blobs — a view
+is the union of every capture of it.
+
+Reconciliation is by `elements.identity_key` (V4), which `ElementIdentity` in crawler-core
+derives as **the element's best non-XPath locator plus an occurrence ordinal**. That
+choice is the design:
+
+- Two captures that synthesize the same primary locator would resolve to the same thing on
+  the device, so identity and locatability are one concept rather than two that disagree.
+- Preferring `resource-id`/`content-desc` over text is what stops **dynamic text** (a cart
+  badge, a clock) minting a new identity — and a duplicate row — on every capture.
+- The absolute XPath fallback is **excluded**, so an element with nothing else gets a blank
+  key and is **skipped by a re-capture**. An XPath encodes a sibling index valid only at
+  the scroll offset it was captured at; a `RecyclerView` recycles rows, so it would address
+  a different row after a swipe. Refusing to add it is the conservative half of the trade —
+  a missing element is a curation chore, a duplicated one silently splits the plan's
+  grounding for that element.
+
+The rules the branch holds to, each pinned by a test in `RepositoryServiceTest`:
+
+- **Matched elements are never rewritten**, beyond refreshing bounds to stay in step with
+  the screenshot blob the capture just replaced. Slug, description and status are curation.
+- **Nothing is ever deleted.** An element absent from this capture is off-screen or
+  conditionally rendered, not gone.
+- **Added slugs are unique against what is stored**, not just against the manifest —
+  `uniqueSlug`'s `taken` set is seeded from the DB on this path.
+- **A view whose element rows all predate V4 is left on the old blobs-only path.** Their
+  identity is null and unrecoverable, so every element would look new and the view would
+  double in size. Delete and re-capture such a view to opt it in; the log says so.
+
+*What this does not do:* it does not scroll. The operator (or the CLI) still has to put the
+screen in the state worth capturing and capture it again — this is the half that makes
+those repeated captures accumulate instead of collide. Automating the frame loop, deriving
+the scroll offset from frame overlap and stitching a tall screenshot is a separate piece of
+work; the occurrence ordinal in an identity key is the first thing that gets shaky under
+it, since it is only stable while the set of duplicate rows on screen is.
 
 ### Page-source dialects
 
@@ -255,17 +308,25 @@ button" in English, the repository holds named elements with locators, and the p
 Claude's mapping from one to the other — `s5 TAP login.login_button`. That mapping is a
 guess, and `PlanValidator` can only check the ref *exists*, not that it is *right*.
 
-The design decision: **a plan is generated once and then replayed verbatim.** There is no
-runtime re-planning. If a plan is wrong, a human fixes the Markdown or the repository —
-the planner never quietly rewrites its own mapping mid-test. Concretely:
+The design decision: **a plan is generated once and replayed verbatim until the elements it
+names actually change.** There is no re-planning *during* a run — a failing step fails the
+test. Re-planning happens only at `resolve`, and only when the plan's own dependencies moved.
+Concretely:
 
 - `resolve` has exactly three outcomes. Cache hit with dependencies intact → the stored
-  plan, zero LLM. Cache miss → generate, validate, store, run (first generation is
-  trusted). Cache hit with dependencies moved → **409** `plan_stale`, and the run stops.
-- `DELETE /api/plans/{id}` is the only way a plan is ever replaced. It marks the plan
-  `INVALIDATED`; the next `resolve` is a miss and generates afresh at `generation + 1`.
-  Generation therefore counts *how many times a human accepted a re-plan*.
+  plan, zero LLM (the overwhelmingly common case). Cache miss → generate, validate, store,
+  run. Cache hit with dependencies moved → supersede and re-plan at `generation + 1`, with
+  the drift that caused it logged.
+- **What does not re-plan**: curating a screen the plan never references, or a locator
+  changing on an element it does. Only the referenced elements' ref/description/kind count.
+- `DELETE /api/plans/{id}` marks a plan `INVALIDATED` and forces a fresh generation on the
+  next resolve, without editing the Markdown or the repository.
 - A run is `PASSED` or `FAILED`. There is no third status.
+
+Plans are **not confirmed by a human** today: a re-plan activates immediately. The machinery
+a confirmation flow would need is in place — plans are versioned by `generation`, superseded
+rows are kept, and `PlanDependencies` already computes exactly what changed — so gating
+activation behind review is an additive change, not a redesign.
 
 ### Cache key vs. dependency fingerprint
 
@@ -275,7 +336,7 @@ nondeterministic in practice:
 | | Question | Inputs |
 | --- | --- | --- |
 | `PlanCacheKey` | which test is this? | nlName + nlSteps, appVersionId, schema + prompt version, model |
-| `PlanDependencies.fingerprint` | is the stored plan still valid? | the referenced elements' ref, description, kind |
+| `PlanDependencies.fingerprint` | is the stored plan still valid? | the referenced elements' ref, description, kind; the called tools' ref, description, parameter names |
 
 `cacheKey` deliberately does **not** include `repoFingerprint`. It used to, and because
 `FingerprintService` hashes every ACTIVE view/element/locator on the version, ignoring one
@@ -287,10 +348,10 @@ untouched` pins that.
 `dependencyFingerprint` covers only what the plan actually names (`PlanDependencies.refs`
 mirrors `resolveElements`, so `expectedViewAfter` pulls in the whole view as anchors). It
 hashes each element's **meaning** — ref, description, kind — and deliberately **not its
-locators**. A re-capture picking up a new xpath must not stale every plan on the screen;
+locators**. A re-capture picking up a new xpath must not re-plan every test on the screen;
 that is `LocatorResolver`'s fallback list and locator health's job. A description or kind
-change *is* stale-worthy: the element no longer means what it meant when the mapping was
-made.
+change *does* trigger a re-plan: the element no longer means what it meant when the mapping
+was made.
 
 `repoFingerprint` is still stored on the plan row, as provenance only.
 
@@ -309,6 +370,175 @@ to `healAttempts` times and reported `HEALED`. It was removed because:
 - It re-planned from the *previous plan's* step descriptions rather than the Markdown, so
   repeated heals compounded away from what the test author wrote, while the Markdown
   still validated as the spec.
+
+## Custom domain tools
+
+Some things a test needs cannot be done through the app's UI: commanding the hardware the
+app controls, seeding the backend it talks to, opening an incoming deep link. A **domain
+tool** is a class in the test suite that does one of those, and that the planner can ground
+plain English onto — `s4 CALL_TOOL mower.dock` next to `s2 TAP login.login_button`.
+
+**A tool is a plan step, not an agent tool.** It is grounded once, at planning time, and
+then replayed verbatim. Nothing calls a model during a run; that is the property everything
+else here rests on, and an agentic tool call inside execution would end it.
+
+### Writing one
+
+Implement `AgenticTool` (`test-library`, package `com.agentictest.test.tools`) in your own
+test source set and name it in
+`src/test/resources/META-INF/services/com.agentictest.test.tools.AgenticTool`. That file is
+the entire registration mechanism — `ToolRegistry.discover()` reads it with `ServiceLoader`
+at suite startup. Deliberately not a scanned directory of scripts: a tool needs its domain's
+SDK on the classpath, so registering one is already a build-file problem, and the service
+route keeps compilation, types and dependency resolution for one line of config.
+
+```kotlin
+class DockMower : AgenticTool {
+    override val ref = "mower.dock"                 // namespace.tool, like view.element
+    override val description = "send the mower back to its charging station"
+    override val parameters = listOf(ToolParam("timeout_s", "seconds to wait", required = false))
+    override fun invoke(args: Map<String, String>): ToolResult {
+        mowerApi.dock().awaitDocked()
+        return ToolResult("mower docked")           // shown on the run's step frame
+    }
+}
+```
+
+`invoke` **throws to fail the step**. Tools reach real hardware, so they throw for real
+reasons, and a swallowed exception would report a green step that never happened — the worst
+case here, because a tool step has no screenshot anyone could check it against.
+
+`samples/e2e-tests` has two working examples (`device.battery_level`, `device.deep_link`),
+both non-destructive and both via `adb`.
+
+### Tools run in the test process, never in the backend
+
+The tool needs the domain's network and credentials; the machine running the tests has them.
+So the manifest travels **on every `ResolveRequest`** rather than being configured
+server-side — the process about to execute the plan is the only thing that can state its
+tools without drifting from what will actually run. There is one manifest, and its producer
+is its consumer.
+
+`ToolCatalog` writes down what arrived, per app version, and `GET
+/api/app-versions/{id}/tools` serves it to the web UI's **tools** section. That table is a
+**mirror, not a registry**: nothing grounds against it, rows are never deleted, and there is
+no write route. A tool deleted from the suite therefore stays listed with an old
+`lastSeenAt` — plans that name it are still stored, and "this used to be a tool" is exactly
+what someone reading a broken plan needs to see. The UI dims a row nobody has re-registered
+in a fortnight.
+
+### What is checked, and what is not
+
+`PlanValidator` rejects a `CALL_TOOL` step whose tool is not in the manifest, that omits a
+required argument, that passes an argument the tool never declared, or that also sets
+`targetElementRef`. What it cannot check is whether calling `mower.dock` was the right
+reading of "send it home" — same limit as element refs, same answer: the person who wrote
+the Markdown owns that.
+
+An invented argument is an error rather than something to ignore. A tool handed a parameter
+it does not have was almost certainly mapped from an instruction it cannot carry out, and
+dropping the argument would run a step that does less than the Markdown asked for.
+
+### Determinism (the same split as elements and locators)
+
+| | includes | rationale |
+| --- | --- | --- |
+| `PlanCacheKey` | **whether** tools exist (`promptVersion` `p1` vs `p1t`) | being told tools exist changes the plan the model would write |
+| | **not** which tools exist | otherwise registering one tool misses the cache for every test — the `repoFingerprint` mistake again |
+| `PlanDependencies.fingerprint` | ref + description + parameter **names** of the tools *this plan calls* | that is the mapping |
+| | **not** the implementation, **not** parameter descriptions | rewriting how `mower.dock` reaches the mower is the locator case exactly; a parameter's prose only guides what a *future* plan would pass |
+
+Consequences pinned by `ToolGroundingTest` and `ToolCatalogTest`:
+
+- A suite with **no** tools gets a byte-identical prompt and a byte-identical dependency
+  fingerprint to what it had before this feature existed. Nothing re-planned the day it
+  shipped, and tool-free prompts still hit the prompt cache.
+- Adding a tool no plan calls changes nothing for that plan.
+- Rewording a tool a plan *does* call re-plans it: the tool no longer claims what it claimed
+  when the mapping was made.
+- Deleting a tool from the suite is drift, and the re-plan log names the missing ref.
+
+A duplicate or malformed `ref` fails in `ToolRegistry`'s constructor, before any plan can be
+grounded on it — two tools claiming one ref would make a plan's meaning depend on classpath
+order, which is nondeterminism arriving through the back door.
+
+### On the run storyboard
+
+A `CALL_TOOL` frame has no screen to draw, so `StepFrame` fills the image slot with the ref
+and arguments (equal-height frames; a short one mid-strip reads as a rendering bug) and shows
+`toolOutput` underneath. That output is the whole record the step ran, which is why it is not
+muted like the other metadata. A *failing* tool step still shows the device screenshot from
+failure capture: "the mower didn't dock" and "the app never reflected that it docked" are
+different bugs, and the screen is what separates them.
+
+### Not yet: assertions on tool output
+
+`ToolResult` carries only a `summary` today, and `ASSERT` cannot target a previous step's
+tool output — "the mower reports it is docked" has to be checked through the UI or inside the
+tool itself (throw). `ToolResult` is a data class precisely so it can gain a structured value
+without breaking every implementation, but naming a prior step's output in the DSL is a
+separate design question.
+
+## Visualizing runs
+
+`POST /api/execution-runs` is written by `test-library` after every run, pass or fail;
+`GET /api/execution-runs` and `/{id}` read it back for `/runs` and `/runs/{id}` in the web
+UI. Runs are **history** — once reported a run never changes, so the frontend hooks
+(`web/src/api/runs.ts`) never invalidate or refetch, and there is no mutation path.
+
+The read model joins three things the DB keeps apart: the run row, the stored `planJson`
+(for each step's description, action and target), and `step_results` (for what happened).
+Consequences worth knowing:
+
+- **`steps` holds only the steps that were *attempted*.** Execution stops at the first
+  failure, so a failed run has fewer steps than `stepCount` — which is the plan's full
+  length. That difference is what `RunDetailPage` says as "5 of 7 steps attempted". Steps
+  that never ran are absent rather than reported as skipped, because neither passed nor
+  failed is the honest reading of a step nobody tried.
+- **An `ASSERT` step's ref lives on `assertion.targetElementRef`, not `step.targetElementRef`.**
+  `RunStepDto` falls back to it, mirroring `Executor.assertStep`. Without that, the
+  storyboard resolves no view for assert frames and draws them blank — and the assert is
+  usually the frame you most want to look at in a failed run.
+  `ExecutionRunReadTest.an assert step exposes the ref from its assertion` pins it.
+- **The storyboard resolves screenshots through the *current* repository**, by taking the
+  view slug off each step's ref. Views can be deleted and a run outlives them, so
+  `/runs/{id}?version=<appVersionId>` overrides which repository to draw against — that is
+  what lets an old run be pointed at a fresh capture instead of showing empty frames.
+
+`stepCount` and `failedStepId` are on the summary so the list page needs no step data:
+three queries serve the whole list regardless of how many runs there are.
+
+### Failure capture
+
+A passing step's frame is drawn from the **repository** — the curated screenshot of the view,
+with the target element boxed. Free, and correct: the step did what the plan said.
+
+The failing step's frame is drawn from the **device**, captured at the moment it failed.
+`AgenticTestRunner.withFailureCapture` takes a screenshot and the page source, `POST`s each to
+`/api/blobs`, and hangs the returned hashes off that one step's `StepResultReport`
+(`step_results.failure_screenshot_blob` / `failure_page_source_blob`, added by
+`V3__failure_capture.sql`).
+
+Why the swap matters: a step fails precisely when the app was **not** where the plan thought.
+Drawing the repository's picture of the expected screen there is not merely unhelpful, it is
+confidently wrong — it shows a screen that wasn't on the device. `StepFrame` therefore prefers
+the captured image and drops the bounding box with it, since those coordinates describe the
+expected screen. The page source is linked beside it, which is what distinguishes "the element
+moved" from "the app was never on this screen".
+
+Rules:
+
+- **Only the failing step is captured.** Execution stops there, and shipping artifacts for
+  every step would cost a round trip per step to re-photograph screens the repository already
+  has.
+- **Capture is best-effort, always.** `UiDriver.screenshot()`/`pageSource()` return null rather
+  than throwing, and `PlanClient.uploadBlob` returns null on any upload failure. A device that
+  just died is the *likeliest* moment for capture to fail, and losing the diagnostic must never
+  replace the real failure with a capture failure. Both null → hashes stay null, one warning
+  logged, the run reports exactly as before. `AgenticTestRunnerTest` pins all three paths.
+- **It is captured in the runner, not the executor**, because that is the last moment the app is
+  still on the failing screen — `resetApp` before the next test wipes it.
+- Blobs are content-addressed, so two runs failing on the identical screen share one file.
 
 ## Running the sample test suite
 
@@ -331,7 +561,7 @@ Tests are JUnit + Appium on this machine. The backend's only run-time role is se
 plan; the web UI has none at all.
 
 Full setup, curation notes and the "what a correct M1 looks like" checklist (cache hit on
-re-run, ungroundable step, stale plan) are in
+re-run, ungroundable step, targeted re-plan) are in
 **[samples/e2e-tests/README.md](samples/e2e-tests/README.md)**.
 
 ## Commit messages

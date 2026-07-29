@@ -14,6 +14,7 @@ import com.agentictest.model.ElementKind
 import com.agentictest.model.ElementStatus
 import com.agentictest.model.LocatorDto
 import com.agentictest.model.LocatorStrategy
+import com.agentictest.model.SnapshotElement
 import com.agentictest.model.SnapshotManifest
 import com.agentictest.model.SnapshotResult
 import com.agentictest.model.UpdateElementRequest
@@ -39,6 +40,8 @@ import java.util.UUID
 class NotFoundException(message: String) : RuntimeException(message)
 
 class RepositoryService(private val db: Database) {
+
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
 
     // ---- Apps ---------------------------------------------------------------
 
@@ -238,8 +241,10 @@ class RepositoryService(private val db: Database) {
 
     /**
      * Ingest a crawler snapshot: dedup by (appVersion, fingerprint). If the view already
-     * exists, its blobs are refreshed but its curated slug/description/elements are left
-     * intact (the crawler must not clobber manual naming). New views arrive unnamed.
+     * exists, its blobs are refreshed and any element this capture revealed for the first
+     * time is added ([reconcileElements]); its curated slug/description and every element
+     * already stored are left exactly as they are — the crawler must not clobber manual
+     * naming. New views arrive unnamed.
      */
     fun ingestSnapshot(
         appVersionId: String,
@@ -262,7 +267,12 @@ class RepositoryService(private val db: Database) {
                     pageSourceBlob?.let { row[Views.pageSourceBlob] = it }
                 }
             }
-            return@tx SnapshotResult(viewId, created = false, fingerprint = manifest.fingerprint)
+            return@tx SnapshotResult(
+                viewId = viewId,
+                created = false,
+                fingerprint = manifest.fingerprint,
+                elementsAdded = reconcileElements(viewId, manifest.elements),
+            )
         }
 
         val viewId = newId("view")
@@ -278,38 +288,119 @@ class RepositoryService(private val db: Database) {
             row[Views.pageSourceBlob] = pageSourceBlob
             row[createdAt] = now()
         }
-        // Element slugs are half of the `view.element` ref a plan targets, so they have to
-        // be unique within the view. A proposed name that collides gets a numeric suffix
-        // rather than being dropped — two "continue" buttons on one screen is ordinary.
         val takenSlugs = mutableSetOf<String>()
-        manifest.elements.forEachIndexed { idx, el ->
-            val elementId = newId("el")
-            Elements.insert { row ->
-                row[Elements.id] = elementId
-                row[Elements.viewId] = viewId
-                row[slug] = uniqueSlug(el.slug.ifBlank { "element_${idx + 1}" }, takenSlugs)
-                row[description] = el.description
-                row[kind] = el.kind.name
-                row[bboxX] = el.boundingBox?.x
-                row[bboxY] = el.boundingBox?.y
-                row[bboxW] = el.boundingBox?.width
-                row[bboxH] = el.boundingBox?.height
-                row[status] = ElementStatus.ACTIVE.name
-                row[createdAt] = now()
-            }
-            el.locators.forEach { loc ->
-                Locators.insert { row ->
-                    row[Locators.id] = newId("loc")
-                    row[Locators.elementId] = elementId
-                    row[strategy] = loc.strategy.name
-                    row[value] = loc.value
-                    row[priority] = loc.priority
-                    row[successCount] = 0
-                    row[failureCount] = 0
+        manifest.elements.forEachIndexed { idx, el -> insertElement(viewId, el, idx, takenSlugs) }
+        SnapshotResult(
+            viewId = viewId,
+            created = true,
+            fingerprint = manifest.fingerprint,
+            elementsAdded = manifest.elements.size,
+        )
+    }
+
+    /**
+     * The additive half of the dedup branch: elements this capture saw that the view does
+     * not already have are inserted, everything else is left alone. Returns how many were
+     * added.
+     *
+     * The rules here are what the whole thing rests on:
+     *
+     *  - **Matched elements are never rewritten**, beyond refreshing bounds to stay in
+     *     step with the screenshot blob this capture just replaced. Slug, description and
+     *     status are curation, and a capture is not allowed to undo curation — an element
+     *     the operator ignored must stay ignored rather than reappear as a fresh ACTIVE
+     *     row, which is the failure mode a naive "insert what's missing" ships with.
+     *  - **Nothing is ever deleted.** An element absent from this capture is off-screen or
+     *     conditionally rendered, not gone; a view is the union of every capture of it.
+     *  - **An element with no identity key is skipped**, not inserted. It has nothing but
+     *     an absolute XPath to identify it, so it cannot be told apart from one already
+     *     stored, and a duplicate would silently split the plan's grounding for that
+     *     element. See `ElementIdentity`.
+     *  - **A view whose rows all predate V4 is left alone entirely.** Their identity is
+     *     null and unrecoverable, so every element would look new and the view would
+     *     double in size on the next capture.
+     */
+    private fun reconcileElements(viewId: String, elements: List<SnapshotElement>): Int {
+        val stored = storedIdentity(viewId) ?: return 0
+        var added = 0
+        elements.forEachIndexed { idx, el ->
+            if (el.identityKey.isBlank()) return@forEachIndexed
+            val existingId = stored.idsByKey[el.identityKey]
+            if (existingId != null) {
+                el.boundingBox?.let { box ->
+                    Elements.update({ Elements.id eq existingId }) { row ->
+                        row[bboxX] = box.x
+                        row[bboxY] = box.y
+                        row[bboxW] = box.width
+                        row[bboxH] = box.height
+                    }
                 }
+                return@forEachIndexed
+            }
+            insertElement(viewId, el, idx, stored.takenSlugs)
+            added++
+        }
+        if (added > 0) log.info("re-capture of view {} added {} newly-revealed element(s)", viewId, added)
+        return added
+    }
+
+    /** Null for a view that predates identity keys — see [reconcileElements]. */
+    private fun storedIdentity(viewId: String): StoredIdentity? {
+        val rows = Elements.selectAll()
+            .where { Elements.viewId eq viewId }
+            .map { StoredElement(it[Elements.id], it[Elements.slug], it[Elements.identityKey]) }
+        if (rows.isNotEmpty() && rows.none { it.identityKey != null }) {
+            log.info(
+                "view {} has no element identity keys (captured before V4); " +
+                    "re-capture refreshes blobs only — delete and re-capture it to opt in",
+                viewId,
+            )
+            return null
+        }
+        return StoredIdentity(
+            idsByKey = rows.mapNotNull { row -> row.identityKey?.let { it to row.id } }.toMap(),
+            takenSlugs = rows.mapTo(mutableSetOf()) { it.slug },
+        )
+    }
+
+    private class StoredElement(val id: String, val slug: String, val identityKey: String?)
+
+    private class StoredIdentity(val idsByKey: Map<String, String>, val takenSlugs: MutableSet<String>)
+
+    /**
+     * Element slugs are half of the `view.element` ref a plan targets, so they have to be
+     * unique within the view. A proposed name that collides gets a numeric suffix rather
+     * than being dropped — two "continue" buttons on one screen is ordinary. [taken] is
+     * seeded from the stored rows on the reconcile path, so an added element cannot take
+     * a slug an existing one already holds.
+     */
+    private fun insertElement(viewId: String, el: SnapshotElement, index: Int, taken: MutableSet<String>) {
+        val elementId = newId("el")
+        Elements.insert { row ->
+            row[Elements.id] = elementId
+            row[Elements.viewId] = viewId
+            row[slug] = uniqueSlug(el.slug.ifBlank { "element_${index + 1}" }, taken)
+            row[description] = el.description
+            row[kind] = el.kind.name
+            row[bboxX] = el.boundingBox?.x
+            row[bboxY] = el.boundingBox?.y
+            row[bboxW] = el.boundingBox?.width
+            row[bboxH] = el.boundingBox?.height
+            row[status] = ElementStatus.ACTIVE.name
+            row[createdAt] = now()
+            row[identityKey] = el.identityKey.ifBlank { null }
+        }
+        el.locators.forEach { loc ->
+            Locators.insert { row ->
+                row[Locators.id] = newId("loc")
+                row[Locators.elementId] = elementId
+                row[strategy] = loc.strategy.name
+                row[value] = loc.value
+                row[priority] = loc.priority
+                row[successCount] = 0
+                row[failureCount] = 0
             }
         }
-        SnapshotResult(viewId, created = true, fingerprint = manifest.fingerprint)
     }
 
     /**
@@ -322,6 +413,20 @@ class RepositoryService(private val db: Database) {
             .where { (Views.appVersionId eq appVersionId) and (Views.fingerprint eq fingerprint) }
             .firstOrNull()
             ?.get(Views.id)
+    }
+
+    /**
+     * Which of [keys] this view has never seen — i.e. exactly the elements [ingestSnapshot]
+     * would add. Exposed so the naming pass can be spent on those and only those, and
+     * skipped altogether when a re-capture reveals nothing.
+     *
+     * It mirrors [reconcileElements]'s refusals deliberately: blank keys and pre-V4 views
+     * come back empty, because naming an element ingest is going to drop is the same wasted
+     * call the dedup branch has always existed to avoid.
+     */
+    fun unseenIdentityKeys(viewId: String, keys: List<String>): Set<String> = tx {
+        val stored = storedIdentity(viewId) ?: return@tx emptySet()
+        keys.filterTo(mutableSetOf()) { it.isNotBlank() && it !in stored.idsByKey }
     }
 
     private fun uniqueSlug(proposed: String, taken: MutableSet<String>): String {

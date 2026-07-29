@@ -67,6 +67,13 @@ class AnthropicClaudeClient(
         inputData = inputData,
         assertion = assertion?.toAssertion(),
         expectedViewAfter = expectedViewAfter,
+        toolRef = toolRef,
+        // Nameless pairs are dropped rather than keyed on "" — an unnamed argument cannot be
+        // matched to a parameter, so PlanValidator should see it as a missing required one.
+        toolArgs = toolArgs
+            ?.mapNotNull { arg -> arg.name?.takeIf { it.isNotBlank() }?.let { it to (arg.value ?: "") } }
+            ?.toMap()
+            ?.takeIf { it.isNotEmpty() },
     )
 
     private fun AssertionPojo.toAssertion() = Assertion(

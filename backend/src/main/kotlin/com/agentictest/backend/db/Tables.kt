@@ -44,6 +44,13 @@ object Elements : Table("elements") {
     val bboxH = integer("bbox_h").nullable()
     val status = varchar("status", 16)
     val createdAt = long("created_at")
+
+    /**
+     * Stable across captures of the same screen, so a re-capture can add what it revealed
+     * without duplicating what is already here. Null on rows written before V4 — those
+     * views stay on the blobs-only dedup path, see the migration.
+     */
+    val identityKey = varchar("identity_key", 2100).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -110,5 +117,28 @@ object StepResults : Table("step_results") {
     val usedLocatorId = varchar("used_locator_id", 64).nullable()
     val passed = integer("passed")
     val message = varchar("message", 2048).nullable()
+    /** Blob hashes captured at the moment of failure — set only on the step that failed. */
+    val failureScreenshotBlob = varchar("failure_screenshot_blob", 128).nullable()
+    val failurePageSourceBlob = varchar("failure_page_source_blob", 128).nullable()
+    /** What a CALL_TOOL step's tool reported. Null for every UI action. */
+    val toolOutput = varchar("tool_output", 4096).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/**
+ * Last-seen manifest of the domain tools a suite registered, per app version.
+ *
+ * A cache for the UI and for provenance, not the authority: the authority is whatever the
+ * runner sends with a resolve, because that is what will actually execute. See
+ * `V5__custom_tools.sql`.
+ */
+object Tools : Table("tools") {
+    val id = varchar("id", 64)
+    val appVersionId = varchar("app_version_id", 64)
+    val ref = varchar("ref", 256)
+    val description = varchar("description", 2048)
+    /** Serialized `List<ToolParamDto>` — opaque here, decoded by `ToolCatalog`. */
+    val paramsJson = text("params_json")
+    val lastSeenAt = long("last_seen_at")
     override val primaryKey = PrimaryKey(id)
 }

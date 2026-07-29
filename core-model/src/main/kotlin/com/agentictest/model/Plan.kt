@@ -32,6 +32,16 @@ enum class Action {
     HIDE_KEYBOARD,
     WAIT_FOR_VIEW,
     ASSERT,
+
+    /**
+     * Invoke a domain tool supplied by the test author — see [ToolDto].
+     *
+     * Deliberately a *plan step* rather than something the model calls at run time. A tool is
+     * grounded once, at planning time, exactly like an element ref, and then replayed verbatim.
+     * An agentic tool call inside a run would put an LLM in the execution path and break the
+     * property the whole system rests on.
+     */
+    CALL_TOOL,
 }
 
 @Serializable
@@ -47,6 +57,13 @@ data class PlanStep(
     val assertion: Assertion? = null,
     /** View slug the app is expected to be on after this step (used for WAIT_FOR_VIEW / settle checks). */
     val expectedViewAfter: String? = null,
+    /**
+     * `namespace.tool` ref into the tool manifest the runner registered. Required for CALL_TOOL.
+     * Shaped like an element ref on purpose: both are names the planner must ground, not invent.
+     */
+    val toolRef: String? = null,
+    /** Arguments for [toolRef], keyed by parameter name. Omitted for a tool that takes none. */
+    val toolArgs: Map<String, String>? = null,
 )
 
 @Serializable

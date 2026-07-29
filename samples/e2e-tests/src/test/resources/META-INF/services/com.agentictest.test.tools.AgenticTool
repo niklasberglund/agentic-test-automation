@@ -1,0 +1,8 @@
+# Domain tools this suite offers the planner. One fully-qualified class per line.
+#
+# This file is the whole registration mechanism: ToolRegistry.discover() reads it with
+# ServiceLoader at suite startup, sends the manifest with every plan resolve, and calls the same
+# instances when a CALL_TOOL step runs. Add a class here and it becomes something the Markdown
+# can ask for in English; remove it and plans that call it will re-plan and then fail loudly.
+com.agentictest.samples.tools.BatteryLevel
+com.agentictest.samples.tools.OpenDeepLink

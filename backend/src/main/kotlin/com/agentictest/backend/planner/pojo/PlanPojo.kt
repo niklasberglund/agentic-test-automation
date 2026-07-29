@@ -35,7 +35,7 @@ class PlanStepPojo {
 
     @JsonPropertyDescription(
         "The action to perform. TAP, TYPE_TEXT, CLEAR_TEXT, SCROLL_TO, SWIPE, PRESS_BACK, " +
-            "HIDE_KEYBOARD, WAIT_FOR_VIEW, or ASSERT.",
+            "HIDE_KEYBOARD, WAIT_FOR_VIEW, ASSERT, or CALL_TOOL.",
     )
     var action: Action = Action.TAP
 
@@ -63,6 +63,30 @@ class PlanStepPojo {
             "the repository makes the destination clear; omit otherwise.",
     )
     var expectedViewAfter: String? = null
+
+    @JsonPropertyDescription(
+        "The domain tool this step invokes. Required for CALL_TOOL, omitted for every other " +
+            "action. MUST be an exact `namespace.tool` ref from the DOMAIN TOOLS manifest; never " +
+            "invent one. A CALL_TOOL step has no targetElementRef — a tool acts outside the app's UI.",
+    )
+    var toolRef: String? = null
+
+    // A list of name/value pairs rather than a map: an open-ended object becomes an
+    // `additionalProperties` schema, which the SDK's structured-output validator will not accept.
+    // Mapped to `PlanStep.toolArgs` in AnthropicClaudeClient.
+    var toolArgs: List<ToolArgPojo>? = null
+}
+
+@JsonClassDescription(
+    "One argument to a CALL_TOOL step's tool. Supply every required parameter of the tool, " +
+        "using its exact parameter name; never pass a name the tool does not declare.",
+)
+class ToolArgPojo {
+    @JsonPropertyDescription("The tool parameter's exact name, as listed in DOMAIN TOOLS.")
+    var name: String? = null
+
+    @JsonPropertyDescription("The value to pass, as a string.")
+    var value: String? = null
 }
 
 @JsonClassDescription(

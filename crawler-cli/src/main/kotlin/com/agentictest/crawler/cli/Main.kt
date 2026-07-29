@@ -49,8 +49,19 @@ class Snapshot : CliktCommand() {
                 val version = client.createVersion(app.id, appVersion)
                 val result = client.uploadSnapshot(version.id, manifest, png, xml.toByteArray())
                 echo(
-                    (if (result.created) "created new view " else "deduped into existing view ") +
-                        "${result.viewId} — open the web UI to name it and its elements.",
+                    if (result.created) {
+                        "created new view ${result.viewId} — open the web UI to name it and its elements."
+                    } else {
+                        // A re-capture is no longer a no-op: it adds whatever this capture
+                        // saw and the view had not, which is how a screen gets captured in
+                        // more than one state.
+                        "deduped into existing view ${result.viewId} — " +
+                            if (result.elementsAdded > 0) {
+                                "added ${result.elementsAdded} newly-revealed element(s)."
+                            } else {
+                                "no elements it had not already seen."
+                            }
+                    },
                 )
                 // The terminal's answer to the web UI's toast: naming is a billed call, so
                 // report it where it was spent. Absent when nothing reached the model.

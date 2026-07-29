@@ -1,6 +1,5 @@
 package com.agentictest.backend
 
-import com.agentictest.backend.planner.PlanStaleException
 import com.agentictest.backend.planner.UngroundableStepException
 import com.agentictest.model.Action
 import com.agentictest.model.CreateLocatorRequest
@@ -137,69 +136,96 @@ class PlannerServiceTest {
     }
 
     /**
-     * The other half: when an element the plan *does* name changes meaning, the run stops.
-     * It is never re-planned automatically — whether the mapping still holds is a tester's call.
+     * The other half: when an element the plan *does* name changes meaning, the plan is
+     * superseded and re-planned. The old row stays as history at its original generation.
      */
     @Test
-    fun `a plan goes stale when a referenced element changes meaning`() {
-        val rig = TestRig()
-        val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
-        rig.planner.resolve(request(appName, versionLabel))
-
-        val loginButton = rig.repo.listElements(loginViewId(rig, appName, versionLabel)).first { it.slug == "login_button" }
-        rig.repo.updateElement(loginButton.id, UpdateElementRequest(description = "signs you up for a new account"))
-
-        val stale = assertThrows<PlanStaleException> { rig.planner.resolve(request(appName, versionLabel)) }
-        assertTrue(stale.message!!.contains("stale"))
-        assertEquals(1, rig.fakeClaude.callCount, "a stale plan must not silently re-plan")
-    }
-
-    /** Ignoring a referenced element is a harder break than editing it, and reads as such. */
-    @Test
-    fun `ignoring a referenced element names it in the stale message`() {
-        val rig = TestRig()
-        val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
-        rig.planner.resolve(request(appName, versionLabel))
-
-        val loginButton = rig.repo.listElements(loginViewId(rig, appName, versionLabel)).first { it.slug == "login_button" }
-        rig.repo.updateElement(loginButton.id, UpdateElementRequest(status = ElementStatus.ARCHIVED))
-
-        val stale = assertThrows<PlanStaleException> { rig.planner.resolve(request(appName, versionLabel)) }
-        assertTrue(stale.message!!.contains("login.login_button"), "the tester needs to know which element moved")
-    }
-
-    /**
-     * The escape hatch, and the only way a plan is ever replaced: a human invalidates it,
-     * and the next run generates afresh. Generation records that it happened.
-     */
-    @Test
-    fun `invalidating a stale plan lets the next run re-plan`() {
+    fun `a referenced element changing meaning supersedes the plan and re-plans`() {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
         rig.fakeClaude.enqueue(validSteps())
         val first = rig.planner.resolve(request(appName, versionLabel))
 
         val loginButton = rig.repo.listElements(loginViewId(rig, appName, versionLabel)).first { it.slug == "login_button" }
-        rig.repo.updateElement(loginButton.id, UpdateElementRequest(description = "signs you in"))
-        assertThrows<PlanStaleException> { rig.planner.resolve(request(appName, versionLabel)) }
+        rig.repo.updateElement(loginButton.id, UpdateElementRequest(description = "signs you up for a new account"))
 
-        rig.planner.invalidatePlan(first.planId)
         rig.fakeClaude.enqueue(validSteps())
         val replanned = rig.planner.resolve(request(appName, versionLabel))
 
         assertFalse(replanned.fromCache)
+        assertNotEquals(first.planId, replanned.planId)
+        assertEquals(2, rig.fakeClaude.callCount)
+
         val plans = rig.planner.listPlans("user-can-log-in").sortedBy { it.generation }
         assertEquals(2, plans.size)
         assertEquals(PlanStatus.INVALIDATED, plans[0].status)
         assertEquals(1, plans[0].generation)
         assertEquals(PlanStatus.ACTIVE, plans[1].status)
         assertEquals(2, plans[1].generation)
-        assertEquals(replanned.planId, plans[1].id)
 
-        // And the fresh plan is itself stable.
+        // The regenerated plan is itself stable — a re-plan happens once, not every run.
         assertTrue(rig.planner.resolve(request(appName, versionLabel)).fromCache)
+        assertEquals(2, rig.fakeClaude.callCount)
+    }
+
+    /**
+     * Ignoring a referenced element is a harder break than editing it: the ref is gone, so
+     * the regenerated plan has to ground on something else or fail as ungroundable.
+     */
+    @Test
+    fun `ignoring a referenced element re-plans`() {
+        val rig = TestRig()
+        val (appName, versionLabel) = seed(rig)
+        rig.fakeClaude.enqueue(validSteps())
+        val first = rig.planner.resolve(request(appName, versionLabel))
+
+        val loginButton = rig.repo.listElements(loginViewId(rig, appName, versionLabel)).first { it.slug == "login_button" }
+        rig.repo.updateElement(loginButton.id, UpdateElementRequest(status = ElementStatus.ARCHIVED))
+
+        // Only the username field survives, so that is all the new plan can target.
+        rig.fakeClaude.enqueue(listOf(validSteps().first()))
+        val replanned = rig.planner.resolve(request(appName, versionLabel))
+
+        assertFalse(replanned.fromCache)
+        assertNotEquals(first.planId, replanned.planId)
+        assertTrue(replanned.plan.steps.none { it.targetElementRef == "login.login_button" })
+    }
+
+    /**
+     * Plans written before dependency tracking existed are backfilled with an empty
+     * fingerprint by V2, so they re-plan once and are then stable. Nothing about the
+     * repository changed, which is why the log line for this case says so specifically.
+     */
+    @Test
+    fun `a plan predating dependency tracking re-plans once, then is stable`() {
+        val rig = TestRig()
+        val (appName, versionLabel) = seed(rig)
+        rig.fakeClaude.enqueue(validSteps())
+        val first = rig.planner.resolve(request(appName, versionLabel))
+
+        // Exactly what the migration leaves behind on an already-stored plan.
+        rig.blankDependencyFingerprint(first.planId)
+
+        rig.fakeClaude.enqueue(validSteps())
+        assertFalse(rig.planner.resolve(request(appName, versionLabel)).fromCache)
+        assertTrue(rig.planner.resolve(request(appName, versionLabel)).fromCache)
+        assertEquals(2, rig.fakeClaude.callCount, "the backfilled plan re-plans once, not on every run")
+    }
+
+    /** Manual invalidation still forces a fresh plan — the hook a confirmation flow would use. */
+    @Test
+    fun `invalidating a plan makes the next resolve generate afresh`() {
+        val rig = TestRig()
+        val (appName, versionLabel) = seed(rig)
+        rig.fakeClaude.enqueue(validSteps())
+        val first = rig.planner.resolve(request(appName, versionLabel))
+
+        rig.planner.invalidatePlan(first.planId)
+        rig.fakeClaude.enqueue(validSteps())
+        val replanned = rig.planner.resolve(request(appName, versionLabel))
+
+        assertFalse(replanned.fromCache)
+        assertEquals(2, rig.planner.listPlans("user-can-log-in").maxOf { it.generation })
     }
 
     private fun loginViewId(rig: TestRig, appName: String, versionLabel: String): String {

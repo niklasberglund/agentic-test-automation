@@ -1,6 +1,7 @@
 package com.agentictest.backend.naming
 
 import com.agentictest.backend.repo.RepositoryService
+import com.agentictest.model.SnapshotElement
 import com.agentictest.model.SnapshotManifest
 import com.agentictest.model.SnapshotResult
 import kotlinx.coroutines.Dispatchers
@@ -10,12 +11,13 @@ import kotlinx.coroutines.withContext
  * The one path into the repository for both capture routes — `crawl snapshot` and an
  * interactive device session — so a snapshot is named the same way whichever produced it.
  *
- * Naming happens *before* [RepositoryService.ingestSnapshot] and only for a fingerprint
- * that isn't already in the repository. Two reasons, both load-bearing:
+ * Naming happens *before* [RepositoryService.ingestSnapshot] and only for the elements
+ * that ingest is actually going to write: all of them for a new fingerprint, and on a
+ * re-capture only the ones the view has never seen. Two reasons, both load-bearing:
  *
- *  - The dedup branch never re-ingests elements, so naming a re-capture would spend an
- *    API call on names that are thrown away — and would fight the curation the operator
- *    has done on that view since.
+ *  - Anything else spends an API call on names that are discarded on arrival — the dedup
+ *    branch leaves stored elements alone, so a name proposed for one would be thrown away,
+ *    and would be fighting the curation the operator has done on that view since.
  *  - Naming can't happen *inside* `ingestSnapshot`, which runs in a SQLite transaction.
  *    Holding the write lock across a multi-second HTTP call would stall every other write.
  */
@@ -32,23 +34,61 @@ class SnapshotIngestor(
         screenshotBlob: String?,
         pageSourceBlob: String?,
     ): SnapshotResult {
-        val named = if (repo.findViewIdByFingerprint(appVersionId, manifest.fingerprint) != null) {
-            NamedManifest(manifest)
-        } else {
-            // Blocking HTTP behind a suspend boundary, like every other outbound call here.
-            // The catch is belt-and-braces over ElementNamer's total contract: a capture is
-            // the expensive half and must not be lost to a naming failure, whichever
-            // implementation is plugged in.
-            withContext(Dispatchers.IO) {
-                runCatching { namer.name(manifest, screenshotPng) }
-                    .onFailure { log.warn("element naming failed, ingesting unnamed: {}", it.message) }
-                    .getOrDefault(NamedManifest(manifest))
-            }
-        }
+        val named = nameWhatWillBeWritten(appVersionId, manifest, screenshotPng)
         // The token cost rides back on the capture response so the operator sees what the
-        // click they just made cost, at the moment they made it. Null on both no-call
-        // paths above — a dedup and a namer that never reached the model.
+        // click they just made cost, at the moment they made it. Null whenever no model was
+        // reached — a re-capture that revealed nothing, or a namer that failed and fell back.
         return repo.ingestSnapshot(appVersionId, named.manifest, screenshotBlob, pageSourceBlob)
             .copy(tokenUsage = named.usage)
+    }
+
+    private suspend fun nameWhatWillBeWritten(
+        appVersionId: String,
+        manifest: SnapshotManifest,
+        screenshotPng: ByteArray?,
+    ): NamedManifest {
+        val viewId = repo.findViewIdByFingerprint(appVersionId, manifest.fingerprint)
+            ?: return name(manifest, screenshotPng)
+
+        // A known screen: ask the repository which of these it has never seen, and name a
+        // manifest of exactly those. The common case is none, and costs nothing.
+        val unseen = repo.unseenIdentityKeys(viewId, manifest.elements.map { it.identityKey })
+        if (unseen.isEmpty()) return NamedManifest(manifest)
+
+        val newElements = manifest.elements.filter { it.identityKey in unseen }
+        log.info("re-capture of view {} revealed {} new element(s); naming those", viewId, newElements.size)
+        val named = name(manifest.copy(elements = newElements), screenshotPng)
+        return NamedManifest(manifest.mergeNames(named.manifest.elements), named.usage)
+    }
+
+    /**
+     * Blocking HTTP behind a suspend boundary, like every other outbound call here. The
+     * catch is belt-and-braces over [ElementNamer]'s total contract: a capture is the
+     * expensive half and must not be lost to a naming failure, whichever implementation is
+     * plugged in.
+     */
+    private suspend fun name(manifest: SnapshotManifest, screenshotPng: ByteArray?): NamedManifest =
+        withContext(Dispatchers.IO) {
+            runCatching { namer.name(manifest, screenshotPng) }
+                .onFailure { log.warn("element naming failed, ingesting unnamed: {}", it.message) }
+                .getOrDefault(NamedManifest(manifest))
+        }
+
+    /**
+     * Folds names proposed for a subset back onto the full manifest, matched by identity
+     * key rather than position — the sub-manifest handed to the namer is a filtered list,
+     * so its indices mean nothing here.
+     *
+     * The full manifest is what goes to ingest, because the elements left unnamed are the
+     * ones already stored: ingest matches them by identity key and leaves them untouched,
+     * names included. Whatever this puts on them is never read.
+     *
+     * The view description is deliberately dropped: the model only saw a fraction of the
+     * screen, and the view already has a description that was written when it did see all
+     * of it — or one the operator wrote by hand.
+     */
+    private fun SnapshotManifest.mergeNames(named: List<SnapshotElement>): SnapshotManifest {
+        val byKey = named.filter { it.identityKey.isNotBlank() }.associateBy { it.identityKey }
+        return copy(elements = elements.map { byKey[it.identityKey] ?: it })
     }
 }

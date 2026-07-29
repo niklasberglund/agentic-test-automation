@@ -11,6 +11,7 @@ import { Link, NavLink } from "react-router-dom";
  */
 const SECTIONS: Array<{ to: string; label: string; end?: boolean }> = [
   { to: "/views", label: "views" },
+  { to: "/tools", label: "tools" },
   { to: "/runs", label: "runs" },
 ];
 

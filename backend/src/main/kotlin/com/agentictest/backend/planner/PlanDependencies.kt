@@ -2,38 +2,29 @@ package com.agentictest.backend.planner
 
 import com.agentictest.backend.repo.RepoView
 import com.agentictest.model.Plan
+import com.agentictest.model.ToolDto
 import java.security.MessageDigest
 
 /**
  * A plan's *dependency set*: the repository elements it actually references, plus a
- * fingerprint over them. This is what decides whether a stored plan is still valid —
- * not the whole-repo fingerprint, which churns on unrelated curation.
+ * fingerprint over them. This is what decides whether a stored plan still holds — not the
+ * whole-repo fingerprint, which churns on unrelated curation and would re-plan everything.
  *
  * What is hashed is each referenced element's **meaning**: ref, description, kind. What is
  * deliberately not hashed is its **locators**. A plan targets `login.login_button`; how
  * that element is found on screen is the repository's business, handled at runtime by
  * `LocatorResolver`'s priority list and tracked by locator health. Re-capturing a screen
- * and picking up a new xpath must not mark every plan on it stale — the mapping a human
- * accepted is still the right mapping.
+ * and picking up a new xpath must not re-plan every test on it — the mapping is unaffected.
  *
- * A description or kind change *is* stale-worthy: the element the plan named no longer
- * means what it meant when the mapping was made, so the mapping deserves another look.
+ * A description or kind change *does* trigger a re-plan: the element the plan named no
+ * longer means what it meant when the mapping was made.
+ *
+ * Domain tools follow the identical rule one level up. A tool's ref, description and parameter
+ * names are its meaning, and they are hashed; the code behind `invoke` is its implementation,
+ * and it is not. Rewriting how `mower.dock` reaches the mower is the locator case exactly —
+ * the mapping from "send it home" to that ref is untouched. Rewriting what the tool claims to
+ * do is the description case, and must re-plan.
  */
-/**
- * A stored plan's referenced elements no longer match the repository. Terminal by design:
- * the run stops rather than re-planning, because deciding whether the change invalidates
- * the mapping is a human judgement, not one the planner should make mid-test.
- */
-class PlanStaleException(
-    val planId: String,
-    val testKey: String,
-    val drift: List<String>,
-) : RuntimeException(
-    "plan $planId for '$testKey' is stale — " + drift.joinToString("; ") +
-        ". Review the mapping, then either fix the repository/Markdown or " +
-        "DELETE /api/plans/$planId to accept a fresh plan on the next run.",
-)
-
 object PlanDependencies {
 
     /** Field separator (ASCII unit separator), matching `FingerprintService`. */
@@ -54,34 +45,71 @@ object PlanDependencies {
         return refs
     }
 
+    /** Tool refs the plan calls. */
+    fun toolRefs(plan: Plan): Set<String> =
+        plan.steps.mapNotNullTo(LinkedHashSet()) { it.toolRef }
+
     /**
-     * sha256 over the referenced elements' meaning. A ref the repository no longer contains
-     * hashes as `MISSING`, so an ignored or deleted element reads as a change rather than
-     * quietly dropping out of the digest.
+     * sha256 over the referenced elements' and tools' meaning. A ref the repository no longer
+     * contains hashes as `MISSING`, so an ignored or deleted element — or a tool dropped from
+     * the suite — reads as a change rather than quietly dropping out of the digest.
+     *
+     * The tool block is appended, and is empty for a plan that calls none, so a plan without
+     * tools keeps exactly the fingerprint it had before tools existed. That is what stops this
+     * change from re-planning every stored test on the next run.
      */
-    fun fingerprint(plan: Plan, views: List<RepoView>): String {
+    fun fingerprint(plan: Plan, views: List<RepoView>, tools: List<ToolDto> = emptyList()): String {
         val byRef = views.flatMap { it.elements }.associateBy { it.ref }
-        val canonical = refs(plan, views).sorted().joinToString("\n") { ref ->
+        val elementPart = refs(plan, views).sorted().joinToString("\n") { ref ->
             val el = byRef[ref]
             if (el == null) "$ref${SEP}MISSING"
             else "$ref$SEP${el.description}$SEP${el.kind.name}"
         }
+        val toolsByRef = tools.associateBy { it.ref }
+        val toolPart = toolRefs(plan).sorted().joinToString("\n") { ref ->
+            val tool = toolsByRef[ref]
+            if (tool == null) "TOOL$SEP$ref${SEP}MISSING"
+            // Parameter *names* are part of the mapping — the plan supplies arguments by name.
+            // Their descriptions are not: reworded guidance changes what a future plan would
+            // put in an argument, not whether this plan's existing arguments still fit.
+            else "TOOL$SEP$ref$SEP${tool.description}$SEP" +
+                tool.parameters.map { it.name }.sorted().joinToString(",")
+        }
+        val canonical = if (toolPart.isEmpty()) elementPart else "$elementPart\n$toolPart"
         return sha256Hex(canonical.toByteArray(Charsets.UTF_8))
     }
 
     /**
-     * What to tell the tester when a plan goes stale. Refs that vanished are named exactly,
-     * because that is the common case and the actionable one; a pure description/kind edit
-     * gets the generic line, since the plan row stores only the digest, not per-ref history.
+     * Why a re-plan is happening, for the log line that records it. Refs that vanished are
+     * named exactly, because that is the common case and the one worth reading; a pure
+     * description/kind edit gets the generic line, since the plan row stores only the digest,
+     * not per-ref history.
+     *
+     * [storedFingerprint] is empty only for plans written before dependency tracking existed
+     * (backfilled by `V2__deterministic_plans.sql`). Those get their own line — logging a
+     * change nobody made would send someone hunting for it.
      */
-    fun describeDrift(plan: Plan, views: List<RepoView>): List<String> {
+    fun describeDrift(
+        plan: Plan,
+        views: List<RepoView>,
+        storedFingerprint: String,
+        tools: List<ToolDto> = emptyList(),
+    ): List<String> {
+        if (storedFingerprint.isEmpty()) {
+            return listOf(
+                "it was planned before dependency tracking existed, so its mapping has never " +
+                    "been checked against the repository",
+            )
+        }
         val byRef = views.flatMap { it.elements }.associateBy { it.ref }
         val missing = refs(plan, views).sorted().filter { it !in byRef }
-        return if (missing.isEmpty()) {
-            listOf("a referenced element's description or kind changed")
-        } else {
-            missing.map { "$it is no longer in the repository (deleted, ignored or renamed)" }
-        }
+            .map { "$it is no longer in the repository (deleted, ignored or renamed)" }
+        val toolRefs = tools.map { it.ref }.toSet()
+        val missingTools = toolRefs(plan).sorted().filter { it !in toolRefs }
+            .map { "tool '$it' is no longer registered by the test suite" }
+
+        val gone = missing + missingTools
+        return gone.ifEmpty { listOf("a referenced element's or tool's description changed") }
     }
 
     private fun sha256Hex(bytes: ByteArray): String =

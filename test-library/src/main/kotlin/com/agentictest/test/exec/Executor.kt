@@ -8,6 +8,7 @@ import com.agentictest.model.PlanStep
 import com.agentictest.model.ResolvedElement
 import com.agentictest.model.StepResultReport
 import com.agentictest.test.driver.UiDriver
+import com.agentictest.test.tools.ToolRegistry
 
 /** A step failed at runtime. Carries the failing step id and the partial results so far, for reporting. */
 class StepExecutionException(
@@ -25,6 +26,7 @@ class Executor(
     private val driver: UiDriver,
     private val resolver: LocatorResolver,
     resolvedElements: List<ResolvedElement>,
+    private val tools: ToolRegistry = ToolRegistry.EMPTY,
 ) {
     private val byRef: Map<String, ResolvedElement> = resolvedElements.associateBy { it.ref }
 
@@ -56,7 +58,31 @@ class Executor(
             Action.SWIPE -> StepResultReport(step.id, null, true) // gestures deferred; treated as no-op in M1
             Action.WAIT_FOR_VIEW -> waitForView(step)
             Action.ASSERT -> assertStep(step)
+            Action.CALL_TOOL -> callTool(step)
         }
+    }
+
+    /**
+     * Invoke a domain tool. The planner already checked that the ref exists and the arguments fit,
+     * so a miss here means the plan outlived the code — a tool was renamed or deleted since it was
+     * grounded, and the run must say exactly that rather than skip the step.
+     *
+     * Any exception out of the tool is an ordinary step failure. Tools reach real hardware and
+     * real backends, so they throw for real reasons, and swallowing one would report a green step
+     * that never happened.
+     */
+    private fun callTool(step: PlanStep): StepResultReport {
+        val ref = step.toolRef ?: fail(step.id, "CALL_TOOL step has no toolRef")
+        val tool = tools.find(ref)
+            ?: fail(
+                step.id,
+                "step references unknown tool '$ref' — this suite registers " +
+                    (tools.refs.sorted().joinToString(", ").ifEmpty { "no tools" }),
+            )
+        val result = runCatching { tool.invoke(step.toolArgs.orEmpty()) }.getOrElse { cause ->
+            fail(step.id, "tool '$ref' failed: ${cause.message ?: cause.javaClass.simpleName}")
+        }
+        return StepResultReport(step.id, usedLocatorId = null, passed = true, toolOutput = result.summary)
     }
 
     private fun waitForView(step: PlanStep): StepResultReport {

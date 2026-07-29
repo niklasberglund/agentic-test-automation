@@ -1,6 +1,8 @@
 package com.agentictest.backend
 
 import com.agentictest.backend.db.AppDatabase
+import com.agentictest.backend.db.Elements
+import com.agentictest.backend.db.Plans
 import com.agentictest.backend.naming.SnapshotIngestor
 import com.agentictest.backend.planner.ClaudeClient
 import com.agentictest.backend.planner.PlanPromptContext
@@ -8,13 +10,15 @@ import com.agentictest.backend.planner.PlannerService
 import com.agentictest.backend.repo.BlobStore
 import com.agentictest.backend.repo.RepositoryService
 import com.agentictest.model.PlanStep
+import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
 import java.nio.file.Files
 import java.nio.file.Path
 
 /** In-memory-ish test rig: a fresh temp-file SQLite DB + services with a scripted [FakeClaudeClient]. */
 class TestRig {
     val dir: Path = Files.createTempDirectory("agentic-test")
-    private val db: AppDatabase = AppDatabase.sqliteFile(dir.resolve("test.db").toString())
+    val db: AppDatabase = AppDatabase.sqliteFile(dir.resolve("test.db").toString())
     val repo = RepositoryService(db.database)
     val blobStore = BlobStore(dir.resolve("blobs"))
     val fakeClaude = FakeClaudeClient()
@@ -23,6 +27,16 @@ class TestRig {
     /** The ingestor is injectable so a test can plug in a namer that reports token usage. */
     fun services(ingestor: SnapshotIngestor = SnapshotIngestor(repo)) =
         ServerServices(repo, blobStore, planner, ingestor)
+
+    /** Reproduces what `V2__deterministic_plans.sql` leaves on a plan stored before it ran. */
+    fun blankDependencyFingerprint(planId: String) = transaction(db.database) {
+        Plans.update({ Plans.id eq planId }) { it[dependencyFingerprint] = "" }
+    }
+
+    /** Likewise for `V4__additive_ingest.sql`: a view whose elements predate identity keys. */
+    fun clearIdentityKeys(viewId: String) = transaction(db.database) {
+        Elements.update({ Elements.viewId eq viewId }) { it[identityKey] = null }
+    }
 }
 
 /** Deterministic, scriptable stand-in for the Anthropic call. */

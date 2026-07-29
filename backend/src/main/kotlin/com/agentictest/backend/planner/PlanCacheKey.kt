@@ -19,11 +19,18 @@ import java.security.MessageDigest
  */
 object PlanCacheKey {
 
+    /**
+     * [promptVersion] is supplied rather than read from the constant because the prompt has two
+     * shapes — with and without the DOMAIN TOOLS section — and a plan written under one is not
+     * the plan the other would produce. It is *not* a function of which tools exist; see
+     * [PlanPromptBuilder.promptVersion].
+     */
     fun compute(
         nlName: String,
         nlSteps: List<String>,
         appVersionId: String,
         model: String,
+        promptVersion: String = PROMPT_VERSION,
     ): String {
         val normalizedIntent = (listOf(nlName) + nlSteps)
             .joinToString("\n") { it.trim().lowercase() }
@@ -31,7 +38,7 @@ object PlanCacheKey {
             normalizedIntent,
             appVersionId,
             PLAN_SCHEMA_VERSION.toString(),
-            PROMPT_VERSION,
+            promptVersion,
             model,
         ).joinToString("|")
         return sha256Hex(material.toByteArray(Charsets.UTF_8))

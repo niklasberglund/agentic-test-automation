@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./client";
-import { useTokenToast } from "../components/Toasts";
+import { useTokenToast, useToasts } from "../components/Toasts";
 import type {
   App,
   AppVersion,
@@ -121,18 +121,33 @@ export function useStartDeviceSession() {
 /**
  * A capture may create a view or dedup into an existing one; either way the grid changes.
  *
- * A new view is also named by Claude on the way in, so the response carries what that
+ * Whatever it writes is named by Claude on the way in, so the response carries what that
  * cost — raised as a toast here rather than in the panel, because it is the only place
  * every capture passes through and the operator has usually moved on by the time it lands.
+ *
+ * A re-capture is where the wording earns its keep: it can now add the elements this pass
+ * revealed and the last one didn't, and the operator has no other way to tell that from a
+ * re-capture that changed nothing. When it changed nothing there is nothing to say, which
+ * is also why the silent case is silent.
  */
 export function useCaptureView(sessionId: string | undefined, versionId: string | undefined) {
   const queryClient = useQueryClient();
   const tokenToast = useTokenToast();
+  const { push } = useToasts();
   return useMutation({
     mutationFn: (suggestedSlug: string) =>
       api.post<SnapshotResult>(`/api/device-sessions/${sessionId}/capture`, { suggestedSlug }),
     onSuccess: (result) => {
-      tokenToast("Captured and analyzed screen", result.tokenUsage);
+      const added = result.elementsAdded ?? 0;
+      const message = result.created
+        ? "Captured and analyzed screen"
+        : `Re-captured a known screen · ${added} new element${added === 1 ? "" : "s"}`;
+      if (result.tokenUsage) {
+        tokenToast(message, result.tokenUsage);
+      } else if (added > 0) {
+        // No key, or a namer that fell back: the elements still landed, unnamed.
+        push({ message, detail: "named element_N — no naming call was made" });
+      }
       void queryClient.invalidateQueries({ queryKey: keys.views(versionId ?? "") });
       void queryClient.invalidateQueries({ queryKey: keys.view(result.viewId) });
       void queryClient.invalidateQueries({ queryKey: keys.deviceSessions });

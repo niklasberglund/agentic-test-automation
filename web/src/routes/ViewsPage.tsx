@@ -1,82 +1,47 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { blobUrl } from "../api/client";
-import { useApps, useVersions, useViews } from "../api/hooks";
+import { useViews } from "../api/hooks";
 import type { View } from "../api/types";
 import { CapturePanel } from "../components/CapturePanel";
 import { DeleteViewDialog } from "../components/DeleteViewDialog";
 import { NewAppDialog } from "../components/NewAppDialog";
 import { NewVersionDialog } from "../components/NewVersionDialog";
 import { Rail } from "../components/Rail";
+import { useAppVersionSelection, VersionPicker } from "../components/VersionPicker";
 
 export function ViewsPage() {
-  const [params, setParams] = useSearchParams();
   const [newAppOpen, setNewAppOpen] = useState(false);
   const [newVersionOpen, setNewVersionOpen] = useState(false);
   // Holding the view itself, not just its id, keeps the confirm text correct even as the
   // listing refetches underneath.
   const [pendingDelete, setPendingDelete] = useState<View | null>(null);
-  const apps = useApps();
-  const appId = params.get("app") ?? apps.data?.[0]?.id;
 
-  const versions = useVersions(appId);
-  const versionId = params.get("version") ?? versions.data?.[0]?.id;
-
+  const selection = useAppVersionSelection();
+  const { apps, versions, appId, versionId, select } = selection;
   const views = useViews(versionId);
-
-  function select(key: "app" | "version", value: string) {
-    const next = new URLSearchParams(params);
-    next.set(key, value);
-    // Picking a different app invalidates the chosen version.
-    if (key === "app") next.delete("version");
-    setParams(next, { replace: true });
-  }
 
   return (
     <>
       <Rail>
-        <select
-          className="picker"
-          aria-label="App"
-          value={appId ?? ""}
-          disabled={!apps.data || apps.data.length === 0}
-          onChange={(event) => select("app", event.target.value)}
-        >
-          {(apps.data ?? []).map((app) => (
-            <option key={app.id} value={app.id}>
-              {app.name}
-            </option>
-          ))}
-          {apps.data?.length === 0 && <option value="">no apps</option>}
-        </select>
-
-        <button type="button" className="btn btn--rail" onClick={() => setNewAppOpen(true)}>
-          + app
-        </button>
-
-        <select
-          className="picker"
-          aria-label="App version"
-          value={versionId ?? ""}
-          disabled={!versions.data || versions.data.length === 0}
-          onChange={(event) => select("version", event.target.value)}
-        >
-          {(versions.data ?? []).map((version) => (
-            <option key={version.id} value={version.id}>
-              {version.label}
-            </option>
-          ))}
-          {versions.data?.length === 0 && <option value="">no versions</option>}
-        </select>
-
-        <button
-          type="button"
-          className="btn btn--rail"
-          disabled={!appId}
-          onClick={() => setNewVersionOpen(true)}
-        >
-          + version
-        </button>
+        <VersionPicker
+          selection={selection}
+          afterApp={
+            <button type="button" className="btn btn--rail" onClick={() => setNewAppOpen(true)}>
+              + app
+            </button>
+          }
+          afterVersion={
+            <button
+              type="button"
+              className="btn btn--rail"
+              disabled={!appId}
+              onClick={() => setNewVersionOpen(true)}
+            >
+              + version
+            </button>
+          }
+        />
       </Rail>
 
       <NewAppDialog

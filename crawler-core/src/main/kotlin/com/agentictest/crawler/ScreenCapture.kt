@@ -15,12 +15,17 @@ object ScreenCapture {
     fun buildManifest(pageSourceXml: String, suggestedSlug: String): SnapshotManifest {
         val nodes = UiHierarchyParser.parse(pageSourceXml)
         val counts = LocatorSynthesizer.resourceIdCounts(nodes)
+        // Threaded through the whole list so two elements with the same best locator are
+        // told apart by occurrence — see [ElementIdentity].
+        val occurrences = mutableMapOf<String, Int>()
         val elements = nodes.filter { it.isInteresting() }.map { node ->
+            val locators = LocatorSynthesizer.synthesize(node, counts)
             SnapshotElement(
                 description = node.describe(),
                 kind = node.guessKind(),
                 boundingBox = node.bounds?.let { BoundingBox(it.x1, it.y1, it.width, it.height) },
-                locators = LocatorSynthesizer.synthesize(node, counts),
+                locators = locators,
+                identityKey = ElementIdentity.key(locators, occurrences),
             )
         }
         return SnapshotManifest(

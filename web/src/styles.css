@@ -1292,6 +1292,205 @@ button {
   line-height: 1.35;
 }
 
+/*
+ * Marks a frame whose image came off the device at failure time rather than from the
+ * repository. Without it the two are indistinguishable, and the whole value of the
+ * captured shot is knowing you are looking at what was really on screen.
+ */
+.frame__note {
+  margin: 0.35rem 0 0;
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.frame__source {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.6875rem;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.frame__source:hover {
+  color: var(--text);
+}
+
+/* --- tool steps in the storyboard --------------------------------------- */
+
+/*
+ * A CALL_TOOL step acted outside the app, so there is no screen to show. It fills the image
+ * slot rather than collapsing, which keeps every frame the same height — a short frame in the
+ * middle of the strip reads as a rendering bug, not as "this step had no screen".
+ */
+.frame__tool {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  width: 100%;
+  height: 100%;
+  background: var(--panel);
+  text-align: center;
+}
+
+.frame__tool-ref {
+  font-size: 0.75rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.frame__tool-args {
+  margin: 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.625rem;
+  color: var(--muted);
+}
+
+.frame__tool-args div {
+  display: flex;
+  gap: 0.3rem;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+
+.frame__tool-args dt::after {
+  content: ":";
+}
+
+.frame__tool-args dd {
+  margin: 0;
+  color: var(--text);
+}
+
+/* What the tool reported. The only evidence a tool step leaves, so it is not muted. */
+.frame__tool-out {
+  margin: 0.35rem 0 0;
+  font-size: 0.6875rem;
+  color: var(--ok);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* --- tools catalog ------------------------------------------------------ */
+
+.tools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.tool {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.75rem 0.85rem;
+  background: var(--panel);
+}
+
+/* Not an error — the suite may simply not have run lately — so it dims rather than alarms. */
+.tool--stale {
+  opacity: 0.72;
+}
+
+.tool__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tool__ref {
+  font-size: 0.875rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.tool__seen {
+  flex: none;
+}
+
+.tool__desc {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.tool__params {
+  margin: 0.6rem 0 0;
+  display: grid;
+  gap: 0.3rem;
+  border-left: 2px solid var(--line);
+  padding-left: 0.65rem;
+}
+
+.tool__param {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) 1fr;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.tool__param dt {
+  color: var(--text);
+}
+
+.tool__param dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.tool__optional {
+  color: var(--muted);
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tool__example {
+  color: var(--muted);
+}
+
+.tool__callers {
+  margin: 0.6rem 0 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+}
+
+.tool__caller {
+  color: var(--text);
+}
+
+.tool__none {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.tool__warn {
+  margin: 0.6rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--warn);
+}
+
+@media (max-width: 32rem) {
+  .tool__param {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
