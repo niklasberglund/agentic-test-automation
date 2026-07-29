@@ -3,7 +3,7 @@ package com.agentictest.backend.planner
 import com.agentictest.model.PlanStep
 
 /**
- * Abstraction over the Claude call so the planner's cache/validation/heal logic can be tested
+ * Abstraction over the Claude call so the planner's cache/validation/staleness logic can be tested
  * without an API key. The real implementation ([AnthropicClaudeClient]) uses anthropic-java
  * structured output + prompt caching; tests inject a fake.
  */

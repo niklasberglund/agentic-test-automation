@@ -13,7 +13,6 @@ data class AgenticConfig(
     val appVersion: String,
     val appiumUrl: String,
     val testsDir: String,
-    val healAttempts: Int,
     val appCapabilities: Map<String, String>,
 ) {
     companion object {
@@ -31,7 +30,6 @@ data class AgenticConfig(
                 appVersion = get("appVersion", "APP_VERSION"),
                 appiumUrl = get("appiumUrl", "APPIUM_URL", "http://127.0.0.1:4723"),
                 testsDir = get("testsDir", "TESTS_DIR", "src/test/resources/tests"),
-                healAttempts = get("healAttempts", "HEAL_ATTEMPTS", "2").toInt(),
                 appCapabilities = props.stringPropertyNames()
                     .filter { it.startsWith("cap.") }
                     .associate { it.removePrefix("cap.") to props.getProperty(it) },

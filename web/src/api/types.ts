@@ -156,3 +156,63 @@ export interface ApiError {
   error: string;
   detail: string | null;
 }
+
+// --- execution runs ------------------------------------------------------
+//
+// The shape `GET /api/execution-runs` is expected to return. No such route exists
+// yet — the backend only accepts `POST /api/execution-runs` — so these types are
+// currently satisfied by the placeholder in `runs.ts`. They are written as the wire
+// contract, not as whatever the fixture happens to hold, so the swap is a one-file
+// change. See AGENTS.md, "Visualizing runs".
+
+/**
+ * Two outcomes only. Plans are never re-planned at runtime, so a run either did what the
+ * reviewed plan said or it didn't — there is no "passed, but the mapping was rewritten".
+ */
+export type RunStatus = "PASSED" | "FAILED";
+
+export type PlanAction =
+  | "TAP"
+  | "TYPE_TEXT"
+  | "CLEAR_TEXT"
+  | "SCROLL_TO"
+  | "SWIPE"
+  | "PRESS_BACK"
+  | "HIDE_KEYBOARD"
+  | "WAIT_FOR_VIEW"
+  | "ASSERT";
+
+/** One row of the runs list. Deliberately cheap: no step detail, no plan JSON. */
+export interface RunSummary {
+  id: string;
+  planId: string;
+  testKey: string;
+  status: RunStatus;
+  createdAt: number;
+  stepCount: number;
+  failedStepId?: string | null;
+}
+
+/**
+ * A step of the plan joined to how it actually went. `targetElementRef` is the
+ * `view.element` slug the planner emitted; the storyboard resolves it against the
+ * repository to find the screenshot to draw.
+ */
+export interface RunStep {
+  stepId: string;
+  description: string;
+  action: PlanAction;
+  targetElementRef?: string | null;
+  inputData?: string | null;
+  passed: boolean;
+  message?: string | null;
+  /** Which locator actually resolved — the input to locator health. */
+  usedLocatorId?: string | null;
+}
+
+export interface RunDetail extends RunSummary {
+  appVersionId: string;
+  model: string;
+  generation: number;
+  steps: RunStep[];
+}

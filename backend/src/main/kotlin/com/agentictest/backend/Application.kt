@@ -83,6 +83,11 @@ fun Application.module(services: ServerServices) {
         exception<com.agentictest.backend.planner.UngroundableStepException> { call, cause ->
             call.respond(HttpStatusCode.UnprocessableEntity, ApiError("ungroundable_step", cause.message))
         }
+        // Not an error the caller can retry past — a human has to look at the mapping.
+        // 409: the stored plan and the repository disagree about what an element means.
+        exception<com.agentictest.backend.planner.PlanStaleException> { call, cause ->
+            call.respond(HttpStatusCode.Conflict, ApiError("plan_stale", cause.message))
+        }
         // The device is an external dependency the operator controls, so its failures
         // read as "your emulator/Appium is unhappy", not "the server is broken".
         exception<DeviceSessionException> { call, cause ->

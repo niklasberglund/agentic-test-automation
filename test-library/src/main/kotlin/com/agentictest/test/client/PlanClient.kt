@@ -1,6 +1,5 @@
 package com.agentictest.test.client
 
-import com.agentictest.model.HealRequest
 import com.agentictest.model.ReportRunRequest
 import com.agentictest.model.ResolveRequest
 import com.agentictest.model.ResolveResponse
@@ -15,7 +14,7 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 
-/** Blocking HTTP client the runner uses to fetch/heal plans and report runs. */
+/** Blocking HTTP client the runner uses to fetch plans and report runs. */
 class PlanClient(
     private val backendUrl: String,
     private val client: HttpClient = HttpClient(CIO),
@@ -29,15 +28,6 @@ class PlanClient(
         val resp = client.post("$backendUrl/api/plans/resolve") {
             contentType(ContentType.Application.Json)
             setBody(json.encodeToString(ResolveRequest.serializer(), request))
-        }
-        if (!resp.status.isOk()) throw PlanRequestException(resp.status.value, resp.bodyAsText())
-        json.decodeFromString(ResolveResponse.serializer(), resp.bodyAsText())
-    }
-
-    fun heal(planId: String, failureMessage: String): ResolveResponse = runBlocking {
-        val resp = client.post("$backendUrl/api/plans/$planId/heal") {
-            contentType(ContentType.Application.Json)
-            setBody(json.encodeToString(HealRequest.serializer(), HealRequest("", failureMessage)))
         }
         if (!resp.status.isOk()) throw PlanRequestException(resp.status.value, resp.bodyAsText())
         json.decodeFromString(ResolveResponse.serializer(), resp.bodyAsText())

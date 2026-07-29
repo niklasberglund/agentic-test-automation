@@ -52,7 +52,10 @@ class PlanStepPojo {
     )
     var inputData: String? = null
 
-    @JsonPropertyDescription("The check to perform. Required for ASSERT, omitted otherwise.")
+    // No @JsonPropertyDescription here: on a nested-object property Jackson emits the description
+    // as a second `allOf` branch, and the SDK's schema validator requires exactly one of
+    // `type`/`anyOf`/`$ref` per property — it rejects `allOf` outright, before the request is sent.
+    // The wording lives on AssertionPojo's @JsonClassDescription instead, which inlines cleanly.
     var assertion: AssertionPojo? = null
 
     @JsonPropertyDescription(
@@ -62,7 +65,9 @@ class PlanStepPojo {
     var expectedViewAfter: String? = null
 }
 
-@JsonClassDescription("The check performed by an ASSERT step.")
+@JsonClassDescription(
+    "The check performed by an ASSERT step. Required for ASSERT, omitted for every other action.",
+)
 class AssertionPojo {
     @JsonPropertyDescription(
         "What to check: VISIBLE, NOT_VISIBLE, TEXT_EQUALS, TEXT_CONTAINS, or ENABLED.",

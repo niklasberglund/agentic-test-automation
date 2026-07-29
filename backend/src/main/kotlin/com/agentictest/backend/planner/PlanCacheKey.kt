@@ -4,9 +4,18 @@ import com.agentictest.model.PLAN_SCHEMA_VERSION
 import java.security.MessageDigest
 
 /**
- * cacheKey = sha256(normalize(nlName + nlSteps) | appVersionId | repoFingerprint
+ * cacheKey = sha256(normalize(nlName + nlSteps) | appVersionId
  *                   | planSchemaVersion | promptVersion | model)
- * A change to any input yields a new key; the plan cache is keyed on this.
+ *
+ * Deliberately **not** a function of the repository. The key answers "which test is this",
+ * and nothing else. Whether the stored plan is still valid against the current repository
+ * is a separate question, answered by [PlanDependencies] over the elements the plan
+ * actually references.
+ *
+ * Folding the whole-repo fingerprint in here (as this once did) meant curating any screen
+ * — ignoring a single element on settings — changed the key for every test on that version.
+ * Every plan then missed the cache and silently regenerated, which is exactly the
+ * nondeterminism the split removes.
  */
 object PlanCacheKey {
 
@@ -14,7 +23,6 @@ object PlanCacheKey {
         nlName: String,
         nlSteps: List<String>,
         appVersionId: String,
-        repoFingerprint: String,
         model: String,
     ): String {
         val normalizedIntent = (listOf(nlName) + nlSteps)
@@ -22,7 +30,6 @@ object PlanCacheKey {
         val material = listOf(
             normalizedIntent,
             appVersionId,
-            repoFingerprint,
             PLAN_SCHEMA_VERSION.toString(),
             PROMPT_VERSION,
             model,

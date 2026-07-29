@@ -34,7 +34,20 @@ class PlannerService(
     private val db: Database,
 ) {
 
-    /** Resolve a test to a plan: cache hit → stored plan (zero LLM); miss → generate + validate + store. */
+    /**
+     * Resolve a test to a plan. Exactly three outcomes, and only one of them calls the model:
+     *
+     * - **Cache hit, dependencies intact** → the stored plan, verbatim. The overwhelmingly
+     *   common case, and the reason plans are reproducible: the same Markdown against the
+     *   same repository executes the same steps forever.
+     * - **Cache miss** → generate, validate, store, run. First generation is trusted; the
+     *   mapping it produced is what every later run replays.
+     * - **Cache hit, dependencies moved** → [PlanStaleException]. Never a silent re-plan.
+     *   An element the plan names changed meaning or left the repository, so the mapping a
+     *   human accepted may no longer be the right one. Deciding that is the tester's job:
+     *   fix the Markdown or the repository, or `DELETE /api/plans/{id}` to accept a fresh
+     *   generation on the next run.
+     */
     fun resolve(request: ResolveRequest): ResolveResponse {
         val app = repo.findAppByName(request.appName)
             ?: throw NotFoundException("app '${request.appName}' not found — populate the repository first")
@@ -43,44 +56,20 @@ class PlannerService(
         upsertTestDefinition(version.id, request.testKey, request.nlName, request.nlSteps)
 
         val repoViews = repo.activeRepo(version.id)
-        val fingerprint = repo.repoFingerprint(version.id)
-        val cacheKey = PlanCacheKey.compute(request.nlName, request.nlSteps, version.id, fingerprint, claudeClient.model)
+        val cacheKey = PlanCacheKey.compute(request.nlName, request.nlSteps, version.id, claudeClient.model)
 
-        findActivePlan(cacheKey)?.let { (planId, plan) ->
-            return ResolveResponse(planId, fromCache = true, plan = plan, resolvedElements = resolveElements(plan, repoViews))
+        findActivePlan(cacheKey)?.let { stored ->
+            val current = PlanDependencies.fingerprint(stored.plan, repoViews)
+            if (current != stored.dependencyFingerprint) {
+                throw PlanStaleException(stored.id, request.testKey, PlanDependencies.describeDrift(stored.plan, repoViews))
+            }
+            return ResolveResponse(stored.id, fromCache = true, plan = stored.plan, resolvedElements = resolveElements(stored.plan, repoViews))
         }
 
         val steps = generateValidatedSteps(request.nlName, request.nlSteps, repoViews, extraFeedback = null)
         val plan = Plan(PLAN_SCHEMA_VERSION, request.testKey, version.id, steps)
-        val planId = insertPlan(cacheKey, request.testKey, version.id, plan, fingerprint, generation = 1)
+        val planId = insertPlan(cacheKey, request.testKey, version.id, plan, repoViews, generation = nextGeneration(cacheKey))
         return ResolveResponse(planId, fromCache = false, plan = plan, resolvedElements = resolveElements(plan, repoViews))
-    }
-
-    /** Self-heal: re-plan with failure context, supersede the ACTIVE plan for the same cacheKey. */
-    fun heal(planId: String, failureMessage: String): ResolveResponse {
-        val row = tx {
-            Plans.selectAll().where { Plans.id eq planId }.firstOrNull()
-        } ?: throw NotFoundException("plan $planId not found")
-
-        val cacheKey = row[Plans.cacheKey]
-        val testKey = row[Plans.testKey]
-        val appVersionId = row[Plans.appVersionId]
-        val generation = row[Plans.generation]
-
-        val repoViews = repo.activeRepo(appVersionId)
-        val fingerprint = repo.repoFingerprint(appVersionId)
-        val prior = json.decodeFromString(Plan.serializer(), row[Plans.planJson])
-        val feedback = "The previous plan failed at runtime: $failureMessage\n" +
-            "Previous plan steps: " + prior.steps.joinToString("; ") { "${it.id}:${it.action}:${it.targetElementRef ?: "-"}" }
-
-        val steps = generateValidatedSteps(testKey.humanize(), prior.steps.map { it.description }, repoViews, extraFeedback = feedback)
-        val plan = Plan(PLAN_SCHEMA_VERSION, testKey, appVersionId, steps)
-
-        tx {
-            Plans.update({ Plans.id eq planId }) { it[status] = PlanStatus.INVALIDATED.name }
-        }
-        val newId = insertPlan(cacheKey, testKey, appVersionId, plan, fingerprint, generation = generation + 1)
-        return ResolveResponse(newId, fromCache = false, plan = plan, resolvedElements = resolveElements(plan, repoViews))
     }
 
     /** Persist a run and feed locator health (success/failure counts on the used locator). */
@@ -91,7 +80,6 @@ class PlannerService(
                 it[id] = runId
                 it[planId] = request.planId
                 it[status] = request.status.name
-                it[healAttempts] = request.healAttempts
                 it[createdAt] = System.currentTimeMillis()
             }
             request.stepResults.forEach { sr ->
@@ -183,12 +171,32 @@ class PlannerService(
         }
     }
 
-    private fun findActivePlan(cacheKey: String): Pair<String, Plan>? = tx {
+    private data class StoredPlan(val id: String, val plan: Plan, val dependencyFingerprint: String)
+
+    /**
+     * Generation counts how many times a human has accepted a re-plan for this test —
+     * superseded rows stay for history, so it only advances when someone invalidated the
+     * previous plan and let the next run regenerate.
+     */
+    private fun nextGeneration(cacheKey: String): Int = tx {
+        (
+            Plans.selectAll().where { Plans.cacheKey eq cacheKey }
+                .maxOfOrNull { it[Plans.generation] } ?: 0
+            ) + 1
+    }
+
+    private fun findActivePlan(cacheKey: String): StoredPlan? = tx {
         Plans.selectAll()
             .where { (Plans.cacheKey eq cacheKey) and (Plans.status eq PlanStatus.ACTIVE.name) }
             .orderBy(Plans.generation to SortOrder.DESC)
             .firstOrNull()
-            ?.let { it[Plans.id] to json.decodeFromString(Plan.serializer(), it[Plans.planJson]) }
+            ?.let {
+                StoredPlan(
+                    id = it[Plans.id],
+                    plan = json.decodeFromString(Plan.serializer(), it[Plans.planJson]),
+                    dependencyFingerprint = it[Plans.dependencyFingerprint],
+                )
+            }
     }
 
     private fun insertPlan(
@@ -196,7 +204,7 @@ class PlannerService(
         testKey: String,
         appVersionId: String,
         plan: Plan,
-        fingerprint: String,
+        repoViews: List<RepoView>,
         generation: Int,
     ): String = tx {
         val id = newId("plan")
@@ -207,7 +215,10 @@ class PlannerService(
             it[Plans.appVersionId] = appVersionId
             it[planJson] = json.encodeToString(Plan.serializer(), plan)
             it[status] = PlanStatus.ACTIVE.name
-            it[repoFingerprint] = fingerprint
+            // Kept for provenance — "what did the whole repo look like when this was planned".
+            // It is not what validity is judged on; dependencyFingerprint is.
+            it[repoFingerprint] = repo.repoFingerprint(appVersionId)
+            it[dependencyFingerprint] = PlanDependencies.fingerprint(plan, repoViews)
             it[model] = claudeClient.model
             it[promptVersion] = PROMPT_VERSION
             it[Plans.generation] = generation
@@ -240,8 +251,6 @@ class PlannerService(
     }
 
     private fun <T> tx(block: () -> T): T = transaction(db) { block() }
-
-    private fun String.humanize(): String = replace('-', ' ').replace('_', ' ')
 
     companion object {
         private fun newId(prefix: String): String = "${prefix}_" + UUID.randomUUID().toString().replace("-", "").take(24)

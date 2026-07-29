@@ -84,7 +84,10 @@ object Plans : Table("plans") {
     val appVersionId = varchar("app_version_id", 64)
     val planJson = text("plan_json")
     val status = varchar("status", 16)
+    /** Whole-repo digest at planning time. Provenance only — see [dependencyFingerprint]. */
     val repoFingerprint = varchar("repo_fingerprint", 128)
+    /** Digest over just the elements this plan references. What staleness is judged on. */
+    val dependencyFingerprint = varchar("dependency_fingerprint", 128)
     val model = varchar("model", 64)
     val promptVersion = varchar("prompt_version", 32)
     val generation = integer("generation")
@@ -96,7 +99,6 @@ object ExecutionRuns : Table("execution_runs") {
     val id = varchar("id", 64)
     val planId = varchar("plan_id", 64)
     val status = varchar("status", 16)
-    val healAttempts = integer("heal_attempts")
     val createdAt = long("created_at")
     override val primaryKey = PrimaryKey(id)
 }

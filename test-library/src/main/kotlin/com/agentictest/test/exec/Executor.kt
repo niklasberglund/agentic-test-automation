@@ -9,7 +9,7 @@ import com.agentictest.model.ResolvedElement
 import com.agentictest.model.StepResultReport
 import com.agentictest.test.driver.UiDriver
 
-/** A step failed at runtime. Carries the failing step id and the partial results so far (for reporting + heal). */
+/** A step failed at runtime. Carries the failing step id and the partial results so far, for reporting. */
 class StepExecutionException(
     val stepId: String,
     message: String,
@@ -18,7 +18,8 @@ class StepExecutionException(
 
 /**
  * Runs a plan's DSL steps against a [UiDriver]. Every failure — including a failed assertion —
- * throws [StepExecutionException] so the runner can attempt a heal before surfacing it to JUnit.
+ * throws [StepExecutionException], carrying the step id and partial results the runner reports
+ * before failing the JUnit test. Execution stops at the first failure; nothing is retried.
  */
 class Executor(
     private val driver: UiDriver,

@@ -13,9 +13,13 @@ import org.opentest4j.AssertionFailedError
 import org.slf4j.LoggerFactory
 
 /**
- * Drives one Markdown test end-to-end: resolve the plan (cache or generate), execute it against the
- * device, and on failure heal + retry up to the configured bound. Every run is reported for locator
- * health. A heal-then-pass surfaces loudly as HEALED; exhausting heals fails the JUnit test.
+ * Drives one Markdown test end-to-end: resolve the plan, execute it against the device, report the
+ * run for locator health. Exactly one attempt.
+ *
+ * There is deliberately no retry and no re-plan. A plan is a reviewed mapping from English to
+ * repository elements; if it fails, either the app regressed or the mapping is wrong, and both are
+ * for a human to resolve. Re-planning mid-test used to hide the second case behind a pass, and
+ * because a re-plan also re-ran the whole test from a reset app, it hid flakes behind one too.
  */
 class AgenticTestRunner(
     private val config: AgenticConfig,
@@ -23,7 +27,7 @@ class AgenticTestRunner(
     private val driver: UiDriver,
 ) {
     fun run(test: ParsedTest) {
-        var resolve = planClient.resolve(
+        val resolve = planClient.resolve(
             ResolveRequest(
                 testKey = test.testKey,
                 nlName = test.name,
@@ -32,32 +36,25 @@ class AgenticTestRunner(
                 appVersionLabel = config.appVersion,
             ),
         )
+        if (!resolve.fromCache) {
+            logger.info(
+                "Test '{}' had no stored plan — generated plan {}. Review it before trusting the result.",
+                test.name, resolve.planId,
+            )
+        }
         driver.resetApp()
 
-        var healAttempts = 0
-        while (true) {
-            val executor = Executor(driver, LocatorResolver(driver), resolve.resolvedElements)
-            try {
-                val results = executor.execute(resolve.plan)
-                val status = if (healAttempts > 0) RunStatus.HEALED else RunStatus.PASSED
-                planClient.reportRun(ReportRunRequest(resolve.planId, status, healAttempts, results))
-                if (healAttempts > 0) {
-                    logger.warn(
-                        "Test '{}' HEALED after {} heal attempt(s) — the repository or locators likely need attention.",
-                        test.name, healAttempts,
-                    )
-                }
-                return
-            } catch (e: StepExecutionException) {
-                planClient.reportRun(ReportRunRequest(resolve.planId, RunStatus.FAILED, healAttempts, e.partialResults))
-                if (healAttempts >= config.healAttempts) {
-                    throw AssertionFailedError("step ${e.stepId} failed: ${e.message}")
-                }
-                healAttempts++
-                logger.info("Test '{}' failed at step {}; healing (attempt {}).", test.name, e.stepId, healAttempts)
-                resolve = planClient.heal(resolve.planId, e.message ?: "step ${e.stepId} failed")
-                driver.resetApp()
-            }
+        val executor = Executor(driver, LocatorResolver(driver), resolve.resolvedElements)
+        try {
+            val results = executor.execute(resolve.plan)
+            planClient.reportRun(ReportRunRequest(resolve.planId, RunStatus.PASSED, results))
+        } catch (e: StepExecutionException) {
+            planClient.reportRun(ReportRunRequest(resolve.planId, RunStatus.FAILED, e.partialResults))
+            throw AssertionFailedError(
+                "step ${e.stepId} failed: ${e.message}\n" +
+                    "plan ${resolve.planId} — if the mapping is wrong, fix the Markdown or the " +
+                    "repository, then DELETE /api/plans/${resolve.planId} to re-plan.",
+            )
         }
     }
 

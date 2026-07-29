@@ -1,15 +1,10 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 
-/** The persistent top rail: identity on the left, context controls on the right. */
+/**
+ * The per-page context bar above the content column. Navigation and identity moved to
+ * the left sidebar; what stays here is whatever the *current* page needs at hand —
+ * the app/version pickers, a back link, page-scoped actions.
+ */
 export function Rail({ children }: { children?: ReactNode }) {
-  return (
-    <header className="rail">
-      <Link to="/views" className="rail__mark mono">
-        element<span>/</span>repository
-      </Link>
-      <span className="rail__sep mono">·</span>
-      {children}
-    </header>
-  );
+  return <header className="rail">{children}</header>;
 }

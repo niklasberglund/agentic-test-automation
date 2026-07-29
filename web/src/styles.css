@@ -20,11 +20,16 @@
   --signal: #ff7a3d;
   --signal-dim: rgba(255, 122, 61, 0.16);
   --ok: #4fd1a5;
+  /* Run outcomes need their own two tones. --signal stays reserved for "the element
+     you are looking at"; a failed step must not compete with it for that meaning. */
+  --warn: #e2b04a;
+  --bad: #f2666b;
 
   --display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 
   --rail: 3.25rem;
+  --side: 11.5rem;
   --gutter: clamp(1rem, 2.5vw, 2rem);
 
   color-scheme: dark;
@@ -105,7 +110,118 @@ button {
   color: var(--signal);
 }
 
-/* --- top rail ----------------------------------------------------------- */
+/* --- shell: left navigation + content column ----------------------------- */
+
+.shell {
+  min-height: 100%;
+}
+
+/* Fixed rather than sticky: the nav must stay put while a long views grid or a run
+   storyboard scrolls, and it owns no scrollable content of its own. Being fixed takes
+   it out of flow entirely — which is why the content column is offset by a margin
+   rather than by a grid column: a fixed child is not laid out as a grid item, so it
+   would reserve no track and the content would slide underneath it. */
+.side {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: var(--side);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 0 0 var(--gutter);
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  z-index: 20;
+}
+
+.side__mark {
+  display: flex;
+  align-items: center;
+  height: var(--rail);
+  padding: 0 var(--gutter) 0 1rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.side__mark span {
+  color: var(--signal);
+}
+
+.side__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0 0.5rem;
+}
+
+.side__link {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  border-left: 2px solid transparent;
+  border-radius: 2px;
+}
+
+.side__link:hover {
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+.side__link--on {
+  color: var(--text);
+  border-left-color: var(--signal);
+  background: var(--panel-raised);
+}
+
+.shell__main {
+  min-width: 0;
+  margin-left: var(--side);
+}
+
+/* Under 720px the sidebar unpins and becomes a horizontal strip above the content —
+   a fixed 11.5rem column would eat a third of a phone screen. */
+@media (max-width: 720px) {
+  .shell__main {
+    margin-left: 0;
+  }
+
+  .side {
+    position: static;
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 var(--gutter);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .side__mark {
+    border-bottom: 0;
+    padding-left: 0;
+  }
+
+  .side__nav {
+    flex-direction: row;
+    padding: 0;
+  }
+
+  .side__link {
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+  }
+
+  .side__link--on {
+    border-left: 0;
+    border-bottom-color: var(--signal);
+  }
+}
+
+/* --- per-page context bar ----------------------------------------------- */
 
 .rail {
   display: flex;
@@ -118,21 +234,6 @@ button {
   position: sticky;
   top: 0;
   z-index: 10;
-}
-
-.rail__mark {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  letter-spacing: 0.02em;
-  color: var(--text);
-}
-
-.rail__mark span {
-  color: var(--signal);
-}
-
-.rail__sep {
-  color: var(--line);
 }
 
 .rail__spacer {
@@ -971,6 +1072,224 @@ button {
     position: static;
     max-width: 22rem;
   }
+}
+
+/* --- run status --------------------------------------------------------- */
+
+.badge {
+  padding: 0.1rem 0.45rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.badge--ok {
+  color: var(--ok);
+}
+
+.badge--warn {
+  color: var(--warn);
+}
+
+.badge--bad {
+  color: var(--bad);
+}
+
+/* --- runs list ---------------------------------------------------------- */
+
+.runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.run {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto auto 6.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.run:hover {
+  background: var(--panel);
+}
+
+.run__test {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run__note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.run__when {
+  text-align: right;
+}
+
+/* Below the point where five columns fit, the metadata stacks under the test name
+   rather than being truncated to nothing. */
+@media (max-width: 720px) {
+  .run {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    row-gap: 0.3rem;
+  }
+
+  .run__note,
+  .run__steps,
+  .run__when {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+/* --- run detail --------------------------------------------------------- */
+
+.run-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.run-head__test {
+  font-size: 1rem;
+  font-weight: 500;
+  margin: 0;
+}
+
+.storyboard__head {
+  margin-top: 1.75rem;
+}
+
+/* The strip scrolls inside itself; the page never scrolls sideways. */
+.storyboard {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.75rem;
+  scroll-snap-type: x proximity;
+}
+
+.frame {
+  flex: 0 0 200px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+  scroll-snap-align: start;
+  --tone: var(--muted);
+}
+
+.frame--ok {
+  --tone: var(--ok);
+}
+
+.frame--bad {
+  --tone: var(--bad);
+  border-color: var(--bad);
+}
+
+/* Steps after a failure were never attempted. Dimming says that without needing a
+   legend — they are visibly not results. */
+.frame--skipped {
+  opacity: 0.45;
+}
+
+.frame__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.6875rem;
+}
+
+.frame__action {
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: none;
+}
+
+.frame__shot {
+  position: relative;
+  line-height: 0;
+  background: var(--ink);
+  aspect-ratio: 9 / 16;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.frame__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.frame__box {
+  position: absolute;
+  border: 1.5px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.frame__missing {
+  font-size: 0.6875rem;
+  color: var(--muted);
+  line-height: 1.4;
+  text-align: center;
+  padding: 0 0.5rem;
+}
+
+.frame__body {
+  padding: 0.5rem 0.55rem 0.6rem;
+}
+
+.frame__desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.frame__ref,
+.frame__input,
+.frame__msg {
+  margin: 0.35rem 0 0;
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+
+.frame__ref {
+  color: var(--muted);
+}
+
+.frame__input {
+  color: var(--text);
+}
+
+.frame__msg {
+  color: var(--bad);
+  line-height: 1.35;
 }
 
 @media (prefers-reduced-motion: reduce) {

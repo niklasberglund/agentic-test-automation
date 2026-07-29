@@ -1,7 +1,6 @@
 package com.agentictest.backend.api
 
 import com.agentictest.backend.planner.PlannerService
-import com.agentictest.model.HealRequest
 import com.agentictest.model.ReportRunRequest
 import com.agentictest.model.ResolveRequest
 import io.ktor.http.HttpStatusCode
@@ -18,11 +17,6 @@ fun Route.planRoutes(planner: PlannerService, @Suppress("UNUSED_PARAMETER") json
     post("/api/plans/resolve") {
         val req = call.receive<ResolveRequest>()
         call.respond(planner.resolve(req))
-    }
-
-    post("/api/plans/{id}/heal") {
-        val req = call.receive<HealRequest>()
-        call.respond(planner.heal(call.parameters["id"]!!, req.failureMessage))
     }
 
     get("/api/plans") {

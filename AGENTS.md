@@ -59,7 +59,7 @@ frontend needs no base-URL config.
 `/api/apps`, `/api/apps/{id}/versions`, `/api/app-versions/{id}/views`,
 `/api/app-versions/{id}/snapshots`, `/api/views/{id}`, `/api/views/{id}/elements`,
 `/api/elements/{id}`, `/api/elements/{id}/locators`, `/api/blobs/{hash}`,
-`/api/plans`, `/api/plans/resolve`, `/api/plans/{id}/heal`, `/api/execution-runs`,
+`/api/plans`, `/api/plans/resolve`, `DELETE /api/plans/{id}`, `/api/execution-runs`,
 `/api/device-sessions` (+ `/{id}` and `/{id}/capture`).
 
 There is no `/api/views` collection route — a 404 there is expected.
@@ -247,6 +247,92 @@ keyed by session id — a backend restart drops them, which is why the frontend 
   already-closed session id is **404**.
 - `DeviceDriver` is an interface so `DeviceSessionServiceTest` covers the lifecycle
   with a fake driver — no emulator needed in CI.
+
+## Plans are deterministic
+
+A **plan** is the bridge between the three layers: the Markdown says "tap the login
+button" in English, the repository holds named elements with locators, and the plan is
+Claude's mapping from one to the other — `s5 TAP login.login_button`. That mapping is a
+guess, and `PlanValidator` can only check the ref *exists*, not that it is *right*.
+
+The design decision: **a plan is generated once and then replayed verbatim.** There is no
+runtime re-planning. If a plan is wrong, a human fixes the Markdown or the repository —
+the planner never quietly rewrites its own mapping mid-test. Concretely:
+
+- `resolve` has exactly three outcomes. Cache hit with dependencies intact → the stored
+  plan, zero LLM. Cache miss → generate, validate, store, run (first generation is
+  trusted). Cache hit with dependencies moved → **409** `plan_stale`, and the run stops.
+- `DELETE /api/plans/{id}` is the only way a plan is ever replaced. It marks the plan
+  `INVALIDATED`; the next `resolve` is a miss and generates afresh at `generation + 1`.
+  Generation therefore counts *how many times a human accepted a re-plan*.
+- A run is `PASSED` or `FAILED`. There is no third status.
+
+### Cache key vs. dependency fingerprint
+
+These are two different questions and used to be conflated, which is what made plans
+nondeterministic in practice:
+
+| | Question | Inputs |
+| --- | --- | --- |
+| `PlanCacheKey` | which test is this? | nlName + nlSteps, appVersionId, schema + prompt version, model |
+| `PlanDependencies.fingerprint` | is the stored plan still valid? | the referenced elements' ref, description, kind |
+
+`cacheKey` deliberately does **not** include `repoFingerprint`. It used to, and because
+`FingerprintService` hashes every ACTIVE view/element/locator on the version, ignoring one
+element on an unrelated screen changed the key for *every* test — so every plan missed the
+cache, silently regenerated, and the mapping someone had accepted was thrown away.
+`PlannerServiceTest.curating an element the plan does not reference leaves the plan
+untouched` pins that.
+
+`dependencyFingerprint` covers only what the plan actually names (`PlanDependencies.refs`
+mirrors `resolveElements`, so `expectedViewAfter` pulls in the whole view as anchors). It
+hashes each element's **meaning** — ref, description, kind — and deliberately **not its
+locators**. A re-capture picking up a new xpath must not stale every plan on the screen;
+that is `LocatorResolver`'s fallback list and locator health's job. A description or kind
+change *is* stale-worthy: the element no longer means what it meant when the mapping was
+made.
+
+`repoFingerprint` is still stored on the plan row, as provenance only.
+
+### Why there is no self-heal
+
+There was one, and it is gone. `POST /api/plans/{id}/heal` re-planned with the failure
+message appended and activated the result under the same cache key; the runner retried up
+to `healAttempts` times and reported `HEALED`. It was removed because:
+
+- It could only ever fix a *planner* mistake (a mis-grounded ref, a missing intermediate
+  step). Stale locators, missing elements and real regressions all live outside the plan,
+  so replanning could not touch them.
+- Because a heal also did `resetApp()` and re-ran from step 1, it was a retry with an LLM
+  call in the middle — any flake passed on the second attempt and got stamped `HEALED`,
+  pointing the operator at drift that didn't exist.
+- It re-planned from the *previous plan's* step descriptions rather than the Markdown, so
+  repeated heals compounded away from what the test author wrote, while the Markdown
+  still validated as the spec.
+
+## Running the sample test suite
+
+`samples/e2e-tests` is the M1 proof: `login.test.md` planned by Claude against the
+repository and executed through Appium. It needs a device, the backend, an
+`ANTHROPIC_API_KEY` and My Demo App installed, so it is **excluded from
+`./gradlew build`** and run explicitly:
+
+```bash
+./gradlew :samples:e2e-tests:e2eTest
+./gradlew :samples:e2e-tests:e2eTest -Dagentic.tags=smoke   # tag selection
+```
+
+Run config lives in `samples/e2e-tests/src/test/resources/agentic-test.properties`
+(`appName`, `appVersion`, `cap.*`), every key overridable by env var in UPPER_SNAKE —
+`APP_VERSION` is how CI names the build actually on the device. The Markdown never names
+an app or version; that is what keeps a test version-agnostic.
+
+Tests are JUnit + Appium on this machine. The backend's only run-time role is serving the
+plan; the web UI has none at all.
+
+Full setup, curation notes and the "what a correct M1 looks like" checklist (cache hit on
+re-run, ungroundable step, stale plan) are in
+**[samples/e2e-tests/README.md](samples/e2e-tests/README.md)**.
 
 ## Commit messages
 

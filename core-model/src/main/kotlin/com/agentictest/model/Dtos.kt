@@ -201,13 +201,6 @@ data class ResolveResponse(
 )
 
 @Serializable
-data class HealRequest(
-    val failedStepId: String,
-    val failureMessage: String,
-    val pageSource: String? = null,
-)
-
-@Serializable
 data class StepResultReport(
     val stepId: String,
     val usedLocatorId: String? = null,
@@ -219,7 +212,6 @@ data class StepResultReport(
 data class ReportRunRequest(
     val planId: String,
     val status: RunStatus,
-    val healAttempts: Int,
     val stepResults: List<StepResultReport>,
 )
 
