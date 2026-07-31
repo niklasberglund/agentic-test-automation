@@ -516,19 +516,54 @@ button {
   border-color: var(--signal);
 }
 
+/* Every card is one phone screen tall, whatever it holds. The image is positioned
+   absolutely rather than laid out in the grid because an in-flow `height: 100%` resolves
+   against an indefinite height — i.e. to `auto` — and a stitched scrolling capture
+   (960×9779) then grew the card to fifteen times its neighbours. Out of flow it
+   contributes nothing to the size and the aspect ratio holds. */
 .card__frame {
+  position: relative;
   aspect-ratio: 9 / 16;
   background: var(--ink);
   display: grid;
   place-items: center;
   border-bottom: 1px solid var(--line);
+  overflow: hidden;
 }
 
 .card__frame img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+/* A stitched capture contained into a 9:16 frame is a hairline nobody can read, so it is
+   cropped to its top screenful instead — same scale as every other card, and the top of
+   the screen is what identifies it. The badge is what says the rest exists. */
+.card__frame img.is-tall {
+  object-fit: cover;
+  object-position: top center;
+}
+
+.card__scrollable {
+  position: absolute;
+  left: 0.35rem;
+  bottom: 0.35rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.625rem;
+  line-height: 1.5;
 }
 
 .card__frame--empty {
@@ -625,6 +660,26 @@ button {
   width: 100%;
   height: auto;
   display: block;
+}
+
+/* The boxes' containing block, and the reason it exists rather than positioning them
+   against `.canvas`: a percentage `top` resolves against the containing block's height, so
+   the moment `.canvas` gained a max-height the boxes were laid out against the visible
+   window instead of the picture and collapsed into the top of the frame. This is always
+   the image's full height. */
+.canvas__stage {
+  position: relative;
+  line-height: 0;
+}
+
+/* A stitched scrolling capture is many screens tall. Laid out at full height it would
+   push the whole page down and strand the element list beside a column of pixels, so the
+   picture scrolls inside its own frame and the sticky column keeps its place. The stage
+   scrolls with it, boxes and all. */
+.canvas--tall {
+  max-height: calc(100vh - var(--rail) - var(--gutter) * 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .canvas--empty {

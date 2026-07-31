@@ -9,6 +9,7 @@ import type {
   CreateDeviceSessionRequest,
   DeviceSession,
   Element,
+  ScrollCaptureResult,
   SnapshotResult,
   UpdateElementRequest,
   UpdateViewRequest,
@@ -147,6 +148,39 @@ export function useCaptureView(sessionId: string | undefined, versionId: string 
       } else if (added > 0) {
         // No key, or a namer that fell back: the elements still landed, unnamed.
         push({ message, detail: "named element_N — no naming call was made" });
+      }
+      void queryClient.invalidateQueries({ queryKey: keys.views(versionId ?? "") });
+      void queryClient.invalidateQueries({ queryKey: keys.view(result.viewId) });
+      void queryClient.invalidateQueries({ queryKey: keys.deviceSessions });
+    },
+  });
+}
+
+/**
+ * The scrolling capture: one click, several frames, one view. It takes tens of seconds and
+ * moves the app on the device, so the panel keeps its own message for the wait; the toast
+ * here is the record of what it cost and what it got, for after the operator has moved on.
+ */
+export function useCaptureScrollingView(
+  sessionId: string | undefined,
+  versionId: string | undefined,
+) {
+  const queryClient = useQueryClient();
+  const tokenToast = useTokenToast();
+  const { push } = useToasts();
+  return useMutation({
+    mutationFn: (suggestedSlug: string) =>
+      api.post<ScrollCaptureResult>(`/api/device-sessions/${sessionId}/capture-scrolling`, {
+        suggestedSlug,
+      }),
+    onSuccess: (result) => {
+      const message =
+        `Captured a scrolling screen · ${result.framesCaptured} frames · ` +
+        `${result.elementsAdded} element${result.elementsAdded === 1 ? "" : "s"}`;
+      if (result.tokenUsage) {
+        tokenToast(message, result.tokenUsage);
+      } else {
+        push({ message, detail: "no naming call was made" });
       }
       void queryClient.invalidateQueries({ queryKey: keys.views(versionId ?? "") });
       void queryClient.invalidateQueries({ queryKey: keys.view(result.viewId) });

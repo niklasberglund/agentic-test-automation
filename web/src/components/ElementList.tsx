@@ -21,6 +21,12 @@ interface Props {
   onActiveChange: (id: string | null) => void;
   /** Ignored by lists that don't contain the requested id, so both can take it. */
   reveal?: Reveal | null;
+  /**
+   * Clicking a row asks the canvas to bring that element's box into view. It matters on a
+   * stitched scrolling capture, where the box may be ten screens down the screenshot and
+   * lighting it up on hover shows the operator nothing.
+   */
+  onReveal?: (id: string) => void;
   onRename: (id: string, slug: string) => Promise<unknown>;
   onDescribe: (id: string, description: string) => Promise<unknown>;
   /** Renders the ignored variant: dimmed rows whose control restores instead of ignores. */
@@ -41,6 +47,7 @@ export function ElementList({
   activeId,
   onActiveChange,
   reveal,
+  onReveal,
   onRename,
   onDescribe,
   ignored = false,
@@ -90,6 +97,12 @@ export function ElementList({
           // only while hovered, which is how you find out where one actually sits.
           onMouseEnter={() => onActiveChange(element.id)}
           onMouseLeave={() => onActiveChange(null)}
+          // Clicks that land on a control belong to that control — renaming an element
+          // must not be read as asking to go look at it.
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest("button, input, textarea, a")) return;
+            onReveal?.(element.id);
+          }}
         >
           <div className="element__head">
             <span className="element__kind">{element.kind}</span>

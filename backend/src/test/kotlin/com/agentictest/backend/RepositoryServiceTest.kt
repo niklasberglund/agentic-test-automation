@@ -1,6 +1,8 @@
 package com.agentictest.backend
 
 import com.agentictest.backend.repo.NotFoundException
+import com.agentictest.model.BoundingBox
+import com.agentictest.crawler.ElementIdentity
 import com.agentictest.model.CreateLocatorRequest
 import com.agentictest.model.ElementKind
 import com.agentictest.model.ElementStatus
@@ -12,6 +14,7 @@ import com.agentictest.model.ViewStatus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -35,7 +38,7 @@ class RepositoryServiceTest {
         kind = ElementKind.INPUT,
         boundingBox = null,
         locators = listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, resourceId, 0)),
-        identityKey = "RESOURCE_ID:$resourceId#0",
+        identityKey = "${ElementIdentity.FORMAT}id:$resourceId#0",
     )
 
     @Test
@@ -184,6 +187,26 @@ class RepositoryServiceTest {
     }
 
     /**
+     * Changing how an identity key is derived is a breaking change for every view already
+     * captured: none of the stored keys can match what a capture produces now, so without
+     * the format stamp every element would look new and the view would silently double.
+     */
+    @Test
+    fun `a view captured under an older key format is left on the blobs-only path`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+        rig.stampOldFormatIdentityKeys(view.viewId)
+
+        val again = rig.repo.ingestSnapshot(version.id, manifest("fp-1", "screen", "promo"), "shot2", "src2")
+
+        assertEquals(0, again.elementsAdded)
+        assertEquals(2, rig.repo.listElements(view.viewId).size, "an old-format view must not double")
+        assertEquals("shot2", rig.repo.getView(view.viewId).screenshotBlob, "blobs still refresh")
+    }
+
+    /**
      * A slug added by a re-capture has to be unique against what is already stored, not
      * just against the rest of this manifest — it is half of the `view.element` ref a plan
      * targets, and the DB has a unique index on (view_id, slug).
@@ -203,6 +226,67 @@ class RepositoryServiceTest {
         val slugs = rig.repo.listElements(view.viewId).map { it.slug }
         assertEquals(slugs.size, slugs.toSet().size, "slugs must stay unique within the view")
         assertTrue(slugs.contains("element_1_2"))
+    }
+
+    /**
+     * A scrolling capture routes later frames by view id, not fingerprint — scrolling
+     * changes the fingerprint as soon as the hierarchy's shape does, and routing on it
+     * would scatter one screen across several views.
+     */
+    @Test
+    fun `merging a frame into a named view adds what is new`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        // A scrolled frame: one element in common, one revealed. Its fingerprint is
+        // irrelevant here, which is the whole point of the entry point.
+        val frame = listOf(element("login btn", "btn"), element("promo field", "promo"))
+        val added = rig.repo.mergeIntoView(view.viewId, frame)
+
+        assertEquals(1, added)
+        assertEquals(3, rig.repo.listElements(view.viewId).size)
+    }
+
+    /**
+     * The guard that keeps the scrolling capture from fusing two screens into one view: a
+     * frame with nothing in common is not this screen scrolled, it is somewhere else.
+     */
+    @Test
+    fun `merging a frame that shares nothing is refused`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val view = rig.repo.ingestSnapshot(version.id, manifest("fp-1"), null, null)
+
+        val elsewhere = listOf(element("greeting", "greeting"), element("avatar", "avatar"))
+        val added = rig.repo.mergeIntoView(view.viewId, elsewhere)
+
+        assertNull(added, "no overlap must be refused, not merged")
+        assertEquals(2, rig.repo.listElements(view.viewId).size, "and must write nothing")
+    }
+
+    /**
+     * The view keeps the *first* frame's screenshot, so a later frame's coordinates would
+     * place an element's box against a picture it was never measured in.
+     */
+    @Test
+    fun `merging a frame does not move the bounds of elements already stored`() {
+        val rig = TestRig()
+        val app = rig.repo.createApp("demo", "android")
+        val version = rig.repo.createVersion(app.id, "1.0")
+        val seed = manifest("fp-1").let {
+            it.copy(elements = it.elements.map { el -> el.copy(boundingBox = BoundingBox(0, 500, 100, 40)) })
+        }
+        val view = rig.repo.ingestSnapshot(version.id, seed, null, null)
+
+        // The same element, seen again 300px higher after a scroll.
+        val scrolled = listOf(element("login btn", "btn").copy(boundingBox = BoundingBox(0, 200, 100, 40)))
+        rig.repo.mergeIntoView(view.viewId, scrolled)
+
+        val stored = rig.repo.listElements(view.viewId).first { it.slug == "element_2" }
+        assertEquals(BoundingBox(0, 500, 100, 40), stored.boundingBox)
     }
 
     /**

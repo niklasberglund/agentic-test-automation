@@ -131,7 +131,19 @@ data class TokenUsage(
     val outputTokens: Long,
     val cacheReadTokens: Long = 0,
     val cacheCreationTokens: Long = 0,
-)
+) {
+    /**
+     * Summing matters where one operator action makes several calls — a scrolling capture
+     * names each frame's new elements separately. The operator pressed one button and is
+     * owed one number.
+     */
+    operator fun plus(other: TokenUsage) = TokenUsage(
+        inputTokens = inputTokens + other.inputTokens,
+        outputTokens = outputTokens + other.outputTokens,
+        cacheReadTokens = cacheReadTokens + other.cacheReadTokens,
+        cacheCreationTokens = cacheCreationTokens + other.cacheCreationTokens,
+    )
+}
 
 /**
  * [tokenUsage] is null when the capture cost nothing: a re-capture that dedups (the
@@ -188,6 +200,52 @@ data class DeviceSessionDto(
 /** The slug is a suggestion; ingest keeps it only when the fingerprint is new. */
 @Serializable
 data class CaptureRequest(val suggestedSlug: String)
+
+/**
+ * A scrolling capture: read the screen, swipe, read again, until the screen stops
+ * yielding elements it has not already given up. Every frame lands in the view the first
+ * one created.
+ */
+@Serializable
+data class ScrollCaptureRequest(
+    val suggestedSlug: String,
+    /**
+     * Hard stop on the loop, so a screen that scrolls forever (an infinite feed, a swipe
+     * that keeps revealing one more row) still ends. Reaching it is reported rather than
+     * treated as success — the view holds a prefix of the screen, not the screen.
+     */
+    val maxFrames: Int = 12,
+)
+
+/** Why a scrolling capture stopped, which is the operator's cue for what to do next. */
+enum class ScrollCaptureStop {
+    /** A frame revealed nothing new: the end of the content, or a swipe that did nothing. */
+    EXHAUSTED,
+
+    /** [ScrollCaptureRequest.maxFrames] hit — there is probably more screen below. */
+    FRAME_LIMIT,
+
+    /**
+     * A frame had no element in common with what was already stored, so it is a different
+     * screen — the swipe navigated rather than scrolled. That frame is discarded; the
+     * frames before it are kept.
+     */
+    LEFT_THE_SCREEN,
+}
+
+@Serializable
+data class ScrollCaptureResult(
+    val viewId: String,
+    /** False when the first frame deduped into a view that already existed. */
+    val created: Boolean,
+    val fingerprint: String,
+    /** Frames actually ingested, including the first. Never zero. */
+    val framesCaptured: Int,
+    val elementsAdded: Int,
+    val stoppedBecause: ScrollCaptureStop,
+    /** Summed across every frame that reached the model; null when none did. */
+    val tokenUsage: TokenUsage? = null,
+)
 
 // ---------------------------------------------------------------------------
 // Planner API (test-library <-> backend)

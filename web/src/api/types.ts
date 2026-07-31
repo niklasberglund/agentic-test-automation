@@ -112,6 +112,20 @@ export interface SnapshotResult {
   elementsAdded?: number;
 }
 
+/** Why a scrolling capture stopped — the operator's cue for whether the view is complete. */
+export type ScrollCaptureStop = "EXHAUSTED" | "FRAME_LIMIT" | "LEFT_THE_SCREEN";
+
+export interface ScrollCaptureResult {
+  viewId: string;
+  created: boolean;
+  fingerprint: string;
+  framesCaptured: number;
+  elementsAdded: number;
+  stoppedBecause: ScrollCaptureStop;
+  /** Summed over every frame that named something; absent when none did. */
+  tokenUsage?: TokenUsage | null;
+}
+
 export interface Locator {
   id: string;
   strategy: LocatorStrategy;

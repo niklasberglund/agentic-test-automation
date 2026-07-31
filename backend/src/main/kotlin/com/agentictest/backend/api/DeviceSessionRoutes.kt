@@ -3,6 +3,7 @@ package com.agentictest.backend.api
 import com.agentictest.backend.device.DeviceSessionService
 import com.agentictest.model.CaptureRequest
 import com.agentictest.model.CreateDeviceSessionRequest
+import com.agentictest.model.ScrollCaptureRequest
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -32,6 +33,16 @@ fun Route.deviceSessionRoutes(sessions: DeviceSessionService) {
         val req = call.receive<CaptureRequest>()
         val result = sessions.capture(call.parameters["id"]!!, req.suggestedSlug)
         call.respond(if (result.created) HttpStatusCode.Created else HttpStatusCode.OK, result)
+    }
+
+    /**
+     * Always 200, never 201: the loop can create a view or add to one that already exists,
+     * and after several frames "was anything created" is no longer the interesting half of
+     * the answer — `framesCaptured` and `elementsAdded` are.
+     */
+    post("/api/device-sessions/{id}/capture-scrolling") {
+        val req = call.receive<ScrollCaptureRequest>()
+        call.respond(sessions.captureScrolling(call.parameters["id"]!!, req.suggestedSlug, req.maxFrames))
     }
 
     delete("/api/device-sessions/{id}") {

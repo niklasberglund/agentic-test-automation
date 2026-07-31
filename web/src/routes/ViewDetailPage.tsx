@@ -95,6 +95,9 @@ export function ViewDetailPage() {
             activeId={activeId}
             onActiveChange={setActiveId}
             onReveal={revealElement}
+            // Both directions run off the same reveal: a click on either side brings the
+            // other into view, which is what makes a fifteen-screen-tall capture navigable.
+            reveal={reveal}
           />
         </div>
 
@@ -155,6 +158,7 @@ export function ViewDetailPage() {
               <ElementList
                 elements={active}
                 activeId={activeId}
+                onReveal={revealElement}
                 onActiveChange={setActiveId}
                 reveal={reveal}
                 onRename={(id, slug) => updateElement.mutateAsync({ id, slug })}
@@ -190,6 +194,7 @@ export function ViewDetailPage() {
                   <ElementList
                     elements={ignored}
                     activeId={activeId}
+                    onReveal={revealElement}
                     onActiveChange={setActiveId}
                     reveal={reveal}
                     onRename={(id, slug) => updateElement.mutateAsync({ id, slug })}

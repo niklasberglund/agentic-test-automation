@@ -4,6 +4,7 @@ import com.agentictest.backend.repo.RepositoryService
 import com.agentictest.model.SnapshotElement
 import com.agentictest.model.SnapshotManifest
 import com.agentictest.model.SnapshotResult
+import com.agentictest.model.TokenUsage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -41,6 +42,33 @@ class SnapshotIngestor(
         return repo.ingestSnapshot(appVersionId, named.manifest, screenshotBlob, pageSourceBlob)
             .copy(tokenUsage = named.usage)
     }
+
+    /**
+     * A later frame of a scrolling capture: named and merged into the view the first frame
+     * landed in, rather than routed by fingerprint. Returns null when the frame has left
+     * the screen — see [RepositoryService.mergeIntoView].
+     *
+     * Naming runs *before* the overlap guard, which means a frame that turns out to be a
+     * different screen can cost one wasted call. The alternative is a second round-trip to
+     * the repository per frame to check overlap first, on every frame, to save a call on
+     * the rare frame that is about to end the loop anyway. It also cannot be waved away by
+     * merging first and naming after: ingest is what decides which elements are new, and
+     * by the time it has decided, it has already written them unnamed.
+     */
+    suspend fun mergeFrame(viewId: String, manifest: SnapshotManifest, screenshotPng: ByteArray?): MergedFrame? {
+        val unseen = repo.unseenIdentityKeys(viewId, manifest.elements.map { it.identityKey })
+        val named = if (unseen.isEmpty()) {
+            NamedManifest(manifest)
+        } else {
+            val newElements = manifest.elements.filter { it.identityKey in unseen }
+            val result = name(manifest.copy(elements = newElements), screenshotPng)
+            NamedManifest(manifest.mergeNames(result.manifest.elements), result.usage)
+        }
+        val added = repo.mergeIntoView(viewId, named.manifest.elements) ?: return null
+        return MergedFrame(added, named.usage)
+    }
+
+    data class MergedFrame(val elementsAdded: Int, val usage: TokenUsage?)
 
     private suspend fun nameWhatWillBeWritten(
         appVersionId: String,

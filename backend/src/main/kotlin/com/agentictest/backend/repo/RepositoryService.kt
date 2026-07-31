@@ -5,6 +5,7 @@ import com.agentictest.backend.db.Apps
 import com.agentictest.backend.db.Elements
 import com.agentictest.backend.db.Locators
 import com.agentictest.backend.db.Views
+import com.agentictest.crawler.ElementIdentity
 import com.agentictest.model.AppDto
 import com.agentictest.model.AppVersionDto
 import com.agentictest.model.BoundingBox
@@ -299,6 +300,38 @@ class RepositoryService(private val db: Database) {
     }
 
     /**
+     * Merge a frame into a view **named explicitly**, bypassing the fingerprint dedup that
+     * [ingestSnapshot] routes on. Returns how many elements it added, or null if the frame
+     * shares no element with the view.
+     *
+     * This exists for the scrolling capture, and only for it. Scrolling changes a view's
+     * fingerprint whenever the hierarchy's *shape* changes — a `RecyclerView` recycling
+     * rows, a section header coming into range — so routing later frames by fingerprint
+     * would scatter one screen across several views, which is the exact problem the
+     * scrolling capture is there to solve. The operator pressing the button is the
+     * assertion that these frames are one screen; the view id carries that assertion.
+     *
+     * The null return is the guard on that assertion. A frame with **no identity key in
+     * common** with what is stored is not a scrolled view of the same screen — the swipe
+     * navigated somewhere. Merging it would silently fuse two screens into one view and
+     * poison every plan grounded on it, so the caller is told to stop instead. An overlap
+     * of even one element is enough: the alternative, requiring several, throws away the
+     * legitimate case of a long list whose rows are nearly all replaced by one swipe.
+     *
+     * Bounds are **not** refreshed here, unlike a plain re-capture. The view keeps the
+     * first frame's screenshot, so writing a later frame's coordinates onto an element
+     * would place its box against a picture it was never measured in.
+     */
+    fun mergeIntoView(viewId: String, elements: List<SnapshotElement>): Int? = tx {
+        Views.selectAll().where { Views.id eq viewId }.firstOrNull()
+            ?: throw NotFoundException("view $viewId not found")
+        val stored = storedIdentity(viewId) ?: return@tx 0
+        val overlaps = elements.any { it.identityKey.isNotBlank() && it.identityKey in stored.idsByKey }
+        if (!overlaps) return@tx null
+        reconcileElements(viewId, elements, refreshBounds = false)
+    }
+
+    /**
      * The additive half of the dedup branch: elements this capture saw that the view does
      * not already have are inserted, everything else is left alone. Returns how many were
      * added.
@@ -306,7 +339,9 @@ class RepositoryService(private val db: Database) {
      * The rules here are what the whole thing rests on:
      *
      *  - **Matched elements are never rewritten**, beyond refreshing bounds to stay in
-     *     step with the screenshot blob this capture just replaced. Slug, description and
+     *     step with the screenshot blob this capture just replaced — which is why
+     *     [refreshBounds] is off for a caller that leaves the screenshot alone. Slug,
+     *     description and
      *     status are curation, and a capture is not allowed to undo curation — an element
      *     the operator ignored must stay ignored rather than reappear as a fresh ACTIVE
      *     row, which is the failure mode a naive "insert what's missing" ships with.
@@ -320,14 +355,18 @@ class RepositoryService(private val db: Database) {
      *     null and unrecoverable, so every element would look new and the view would
      *     double in size on the next capture.
      */
-    private fun reconcileElements(viewId: String, elements: List<SnapshotElement>): Int {
+    private fun reconcileElements(
+        viewId: String,
+        elements: List<SnapshotElement>,
+        refreshBounds: Boolean = true,
+    ): Int {
         val stored = storedIdentity(viewId) ?: return 0
         var added = 0
         elements.forEachIndexed { idx, el ->
             if (el.identityKey.isBlank()) return@forEachIndexed
             val existingId = stored.idsByKey[el.identityKey]
             if (existingId != null) {
-                el.boundingBox?.let { box ->
+                el.boundingBox?.takeIf { refreshBounds }?.let { box ->
                     Elements.update({ Elements.id eq existingId }) { row ->
                         row[bboxX] = box.x
                         row[bboxY] = box.y
@@ -344,15 +383,24 @@ class RepositoryService(private val db: Database) {
         return added
     }
 
-    /** Null for a view that predates identity keys — see [reconcileElements]. */
+    /**
+     * Null for a view this process cannot reconcile — see [reconcileElements].
+     *
+     * Two ways that happens, and they are the same problem: the view's elements were
+     * written before identity keys existed (null), or under an **older derivation** of them
+     * (`ElementIdentity.FORMAT`). Either way none of the stored keys can match what a
+     * capture derives now, so every element would look new and the view would double in
+     * size. Changing how a key is derived is a breaking change for stored views, which is
+     * why the format is stamped on the key rather than left implicit.
+     */
     private fun storedIdentity(viewId: String): StoredIdentity? {
         val rows = Elements.selectAll()
             .where { Elements.viewId eq viewId }
             .map { StoredElement(it[Elements.id], it[Elements.slug], it[Elements.identityKey]) }
-        if (rows.isNotEmpty() && rows.none { it.identityKey != null }) {
+        if (rows.isNotEmpty() && rows.none { it.identityKey?.startsWith(ElementIdentity.FORMAT) == true }) {
             log.info(
-                "view {} has no element identity keys (captured before V4); " +
-                    "re-capture refreshes blobs only — delete and re-capture it to opt in",
+                "view {} has no current-format element identity keys; re-capture refreshes " +
+                    "blobs only — delete and re-capture it to opt in",
                 viewId,
             )
             return null
@@ -401,6 +449,20 @@ class RepositoryService(private val db: Database) {
                 row[failureCount] = 0
             }
         }
+    }
+
+    /**
+     * Replace a view's screenshot without touching anything else.
+     *
+     * For the scrolling capture, which can only produce its picture — the stitched tall
+     * screenshot — once every frame is in. Separate from [ingestSnapshot] because by then
+     * the elements are long written, and separate from [updateView] because a screenshot is
+     * not curation: nothing in the UI edits it.
+     */
+    fun setScreenshotBlob(viewId: String, blobHash: String) = tx {
+        val updated = Views.update({ Views.id eq viewId }) { it[screenshotBlob] = blobHash }
+        if (updated == 0) throw NotFoundException("view $viewId not found")
+        Unit
     }
 
     /**

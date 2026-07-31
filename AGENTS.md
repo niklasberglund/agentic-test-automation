@@ -60,7 +60,8 @@ frontend needs no base-URL config.
 `/api/app-versions/{id}/snapshots`, `/api/views/{id}`, `/api/views/{id}/elements`,
 `/api/elements/{id}`, `/api/elements/{id}/locators`, `/api/blobs` (POST) + `/api/blobs/{hash}`,
 `/api/plans`, `/api/plans/resolve`, `DELETE /api/plans/{id}`,
-`/api/execution-runs` (+ `/{id}`), `/api/device-sessions` (+ `/{id}` and `/{id}/capture`),
+`/api/execution-runs` (+ `/{id}`), `/api/device-sessions`
+(+ `/{id}`, `/{id}/capture` and `/{id}/capture-scrolling`),
 `/api/app-versions/{id}/tools` (GET only — see "Custom domain tools").
 
 There is no `/api/views` collection route — a 404 there is expected.
@@ -102,7 +103,10 @@ they dedup against each other by fingerprint.
    (`appium driver list --installed`). **You do not need to run it** — see below.
 
 **Interactive (web UI).** Pick an app version, **Start session**, drive the app by
-hand on the device, then name each screen and hit **Capture view**.
+hand on the device, then name each screen and hit **Capture view**. For a screen taller
+than the screen, **Capture scrollable view** instead — it scrolls the device itself and
+unions the frames into one view (see [Scrolling
+capture](#capturing-a-screen-that-does-not-fit-capture-scrollable-view)).
 
 **Batch (CLI).**
 
@@ -214,19 +218,56 @@ fingerprint, elements discarded) or minted a second view of the same screen. So
 is the union of every capture of it.
 
 Reconciliation is by `elements.identity_key` (V4), which `ElementIdentity` in crawler-core
-derives as **the element's best non-XPath locator plus an occurrence ordinal**. That
-choice is the design:
+derives as **the most distinguishing evidence available, preferring what is stable**:
 
-- Two captures that synthesize the same primary locator would resolve to the same thing on
-  the device, so identity and locatability are one concept rather than two that disagree.
-- Preferring `resource-id`/`content-desc` over text is what stops **dynamic text** (a cart
-  badge, a clock) minting a new identity — and a duplicate row — on every capture.
-- The absolute XPath fallback is **excluded**, so an element with nothing else gets a blank
-  key and is **skipped by a re-capture**. An XPath encodes a sibling index valid only at
-  the scroll offset it was captured at; a `RecyclerView` recycles rows, so it would address
-  a different row after a swipe. Refusing to add it is the conservative half of the trade —
-  a missing element is a curation chore, a duplicated one silently splits the plan's
-  grounding for that element.
+1. a `content-desc` unique on the screen;
+2. else a `resource-id` unique on the screen;
+3. else the composite of class + id + description + **text**, when that is unique;
+4. else **the row the element sits in**, plus its role within that row;
+5. else occurrence order.
+
+Steps 3 and 4 are the ones that matter, and they are why this is *not* "the element's best
+locator" — which is what it was first built as, and what a real device disproved twice.
+
+**Step 3.** Android list adapters give every row the same `content-desc` and vary only the
+text: on a real catalog every product title is `content-desc="Product Title"`. Keying on the
+best locator made row N of every frame collide with row N of the first, so a scrolling
+capture reported itself exhausted after one screenful. A repeated `content-desc` is a
+**class label, not an identity**; once it repeats, the text says which row this is.
+
+**Step 4** (`rowScopedKey`). Step 3 fixes the titles and leaves the rest: a price of
+`$ 15.99` that a dozen products share, and a product image with a generic description and no
+text at all, are identical in every attribute. Because the occurrence ordinal counts *within
+a frame* and restarts each frame, the second frame's `$ 15.99` cells mint the keys the first
+frame already stored and are discarded as already-seen — distinct elements **collapse** onto
+one row. Measured before step 4 existed: 24 product titles captured, but only 14 of the
+prices and 6 of the 24 images.
+
+The distinguishing information is one sibling away — the cell has no unique value, but its
+*row* does. So the walk goes up from the element and takes the first ancestor that both
+**contains exactly one element in this element's role** (class + id + description) and
+**has a signature unique on the screen** (the text of everything under it). The role test is
+what makes the chosen ancestor *the row*: without it the walk climbs straight past to the
+`RecyclerView`, whose subtree holds two dozen price cells, for which "the price cell" means
+nothing. The result is "the image of the row that says *Sauce Labs Onesie, $ 7.99*" rather
+than "the fifth thing called Product Image".
+
+The cost of reaching for text at all is that a relabelled element reads as a new one.
+Confining steps 3 and 4 to values that are *not* unique on the screen keeps that narrow — a
+stable one-off element (a cart badge, a clock) never gets past step 1 or 2.
+
+**Changing any of this breaks stored views.** A key is compared against what the next
+capture derives, so a view captured under one derivation cannot be reconciled against
+another: every element would look new and the view would double. `ElementIdentity.FORMAT` is
+stamped on every key, and `storedIdentity` treats a view whose keys all carry an older
+format exactly as it treats one captured before keys existed — blobs-only, delete and
+re-capture to opt in. **Bump `FORMAT` whenever the derivation changes.**
+
+An element with no id, description or text gets a **blank key** and is **skipped by a
+re-capture**: all that is left is an absolute XPath, which encodes a sibling index valid
+only at the scroll offset it was captured at, and a `RecyclerView` recycles rows. Refusing
+is the conservative half of the trade — a missing element is a curation chore, a duplicated
+one silently splits the plan's grounding for that element.
 
 The rules the branch holds to, each pinned by a test in `RepositoryServiceTest`:
 
@@ -240,12 +281,182 @@ The rules the branch holds to, each pinned by a test in `RepositoryServiceTest`:
   identity is null and unrecoverable, so every element would look new and the view would
   double in size. Delete and re-capture such a view to opt it in; the log says so.
 
-*What this does not do:* it does not scroll. The operator (or the CLI) still has to put the
-screen in the state worth capturing and capture it again — this is the half that makes
-those repeated captures accumulate instead of collide. Automating the frame loop, deriving
-the scroll offset from frame overlap and stitching a tall screenshot is a separate piece of
-work; the occurrence ordinal in an identity key is the first thing that gets shaky under
-it, since it is only stable while the set of duplicate rows on screen is.
+This is the mechanism; **Capture scrollable view** below is what drives it. Capturing the
+same screen twice by hand — with a scroll in between, from the UI or the CLI — accumulates
+in exactly the same way.
+
+### Capturing a screen that does not fit: "Capture scrollable view"
+
+`POST /api/device-sessions/{id}/capture-scrolling` reads the screen, scrolls it, and reads
+again until it stops yielding elements it has not already given up. Every frame lands in
+the view the **first** one created, so the result is one view holding the union of the
+whole screen. `DeviceSessionService.captureScrolling` owns the loop and holds the session's
+lock for its whole duration — a plain capture interleaved with these swipes would read a
+hierarchy from an offset nobody asked for.
+
+Routing is the crux, and it is deliberately split:
+
+- **The first frame routes by fingerprint**, like any capture. Pressing the button on a
+  screen already in the repository extends that view instead of forking it.
+- **Later frames route by view id** (`RepositoryService.mergeIntoView`), because scrolling
+  changes the fingerprint the moment the hierarchy's *shape* changes — a `RecyclerView`
+  recycling rows, a section header coming into range. Routing them by fingerprint would
+  scatter one screen across several views, which is the problem this exists to solve. The
+  operator pressing the button is the assertion that these frames are one screen.
+
+That assertion needs a guard, and the guard is **overlap**: a frame sharing no identity key
+with what is stored is not this screen scrolled, it is somewhere else — the swipe navigated.
+`mergeIntoView` returns null, the loop stops, and the offending frame is discarded whole
+(not ingested as its own view: the operator asked for one screen, and a half-captured second
+one is not something they can act on). One element in common is enough; requiring several
+would throw away the legitimate case of a list whose rows are nearly all replaced by one
+scroll.
+
+*How strong that guard actually is:* weaker than it sounds. A persistent app bar or the
+list container itself appears in every frame of the same activity, so the intersection is
+rarely empty and the guard mostly catches a jump to a genuinely different screen. It is a
+backstop against the worst outcome, not a proof that two frames are the same screen.
+
+**The gesture is `mobile: scrollGesture`, never `swipeGesture`.** Both move the list; a
+swipe is a *flick*, which hands the content to the fling physics and lets it coast. Measured
+against a real catalog, a 0.6 swipe travelled well over a screen: consecutive frames had no
+content in common, a whole product fell between them and was never captured, and the overlap
+guard could not see the gap because the app bar and the list container were in both frames
+regardless. A scroll moves by the fraction it is asked for and stops. `SCROLL_PERCENT` is
+0.6 rather than 1.0 for the same reason — consecutive frames *must* overlap.
+
+Three endings, all reported as `ScrollCaptureStop` and all shown in the panel, because two
+of them mean the view is a **prefix** of the screen:
+
+| | means |
+| --- | --- |
+| `EXHAUSTED` | a frame added nothing — the bottom, or a swipe that moved nothing |
+| `FRAME_LIMIT` | `maxFrames` hit; there is probably more below |
+| `LEFT_THE_SCREEN` | the overlap guard tripped; frames before it are kept |
+
+**It does not refresh bounds on matched elements** (`reconcileElements(refreshBounds = false)`).
+An element's box is written once, by the frame that first saw it, in canvas coordinates —
+see below. Rewriting it from a later frame would move it to where it happened to sit at a
+different scroll offset.
+
+### The stitched screenshot (`ScrollStitcher`)
+
+The view's picture is every frame joined into one tall image, and element bounds are stored
+in that same space, so a box drawn on it lands where the element actually is. Measured on My
+Demo App's catalog: 11 frames become one 960×9779 screenshot, boxes spanning y=176 to 9621.
+
+**The offset is measured, not asked for.** Not from the device (UiAutomator2 has no reliable
+scroll-position API) and not from what the gesture requested (what actually moves depends on
+fling, over-scroll and how much content is left). It is measured twice over, and which one
+leads matters:
+
+- **The pixels lead.** Every plausible shift is scored by how well it lines the two
+  screenshots up — coarse stride then fine — and the winner is taken if it is decisively
+  better than a typical candidate.
+- **The hierarchy is the fallback.** Elements present in both frames each give one Δy, and
+  the largest cluster of agreeing Δy is the scroll. It costs nothing and it answers when the
+  pixels cannot: a blank or repetitive region where no shift fits better than another.
+
+It was the other way round, and that cost a row of the catalog. The hierarchy's answer is
+only as good as the number of elements two frames share, and a scroll of nearly a screenful
+shares very few — one frame matched 10 elements where its neighbours matched 25, its cluster
+landed one product row out, and 832px of screen was never recorded. The canvas came out a
+row short and a row of shirts was simply absent from it. Pixels are dense where the
+hierarchy is sparse, and two rows of different products disagree even when their layout is
+identical.
+
+Two rules keep the pixel search honest, both learned the hard way:
+
+- **It must be able to reach the hierarchy's answer.** Otherwise the two are not being
+  compared, and whatever a truncated search turns up wins by default. The first pair has no
+  known container yet, so its region was the matched elements alone, the range stopped at
+  688px, and a 958px scroll was answered with 126.
+- **It never runs when the hierarchy says nothing moved.** Every matched element agreeing at
+  zero is far better evidence than pixels, which will always find a few pixels of "scroll" in
+  the noise — and a frame recorded as having scrolled is a frame whose stationary elements
+  get counted as chrome.
+
+Matching across frames only works because an identity key survives scrolling; the stitcher
+could not have been built before row scoping.
+
+**The content band is the scroll container's own bounds**, found as the smallest element that
+never moved and vertically contains everything that did. Frames contribute only that band;
+the header comes from the first frame and the footer from the last, so pinned chrome is drawn
+once instead of repeating down the image.
+
+Taking the band from "the lowest pinned element near the top" instead put its edge at the
+bottom of the *heading* (y=398) when the list actually starts at the container (y=477). Those
+79px are pinned blank space, unrelated to the scroll, so pasting a later frame's copy of them
+at that frame's offset painted blank over real content and tore a gap through every seam —
+the product images came out sliced in half. The rule underneath: a row of pixels may be
+copied from frame *i* only if it is related to frame *i−1* by the measured scroll. Inside the
+container that holds; one pixel outside it does not.
+
+Three more rules, each one paid for by a broken capture:
+
+- **A pair of frames that did not scroll teaches nothing about what is pinned.** Everything
+  is stationary in it, so every product row halfway down the screen reads as chrome. The
+  loop's *last* pair is normally exactly that — a frame revealing nothing is how it learns it
+  has hit the bottom — and letting it vote pulled the footer into the middle of the list.
+- **Chrome is what never moved, not what once didn't.** An earlier version accumulated the
+  highest header and lowest footer across all frames, so one element sitting still for one
+  pair permanently collapsed the band. On the real catalog the content strip shrank to 45px
+  and the stitched image came out 95% black.
+- **An implausibly thin band is abandoned rather than obeyed** (`MIN_CONTENT_FRACTION`).
+  However the band is measured, a tiny one means the measurement is wrong. Repeating a
+  toolbar down the image is cosmetic; losing the image is not, and those two failures should
+  not be one decision away.
+
+Stitching is the **last** thing the loop does and is never fatal: if it cannot be trusted,
+`render()` returns null, the view keeps the first frame's screenshot, and the capture is
+exactly what it was before stitching existed. The elements are the capture; the picture is
+how it gets read.
+
+`CatalogScrollStitchTest` runs against two real consecutive frames of the catalog, dumped
+off a Pixel — every stitching bug above was found on real frames and none of them on
+synthetic ones, which had the shape the code expected rather than the shape an Android
+screen has. Overlapping bands are overwritten rather than clipped to the newly-revealed
+strip, so a seam is invisible when the offset is exact.
+
+`ScrollStitcher` logs `frame N: matched=… hierarchy=…px pixels=…px` per frame and the band
+it settled on. That line is how the row-loss bug was found — the frames all read ~958px and
+one read 126px — and a stitched capture that comes out wrong is close to undiagnosable
+without it.
+
+**Verifying a stitch:** capture, then take a live `adb exec-out screencap` at a known scroll
+depth and correlate it against the stored image. A correct stitch matches the device with a
+residual of **zero** over a full screen; the failures above all showed up as either a large
+residual or content that could not be found in the canvas at any offset.
+
+On the web side a stitched screenshot is many screens tall, so the canvas scrolls inside its
+own frame (`.canvas--tall`, past 3:1) and **reveal works both ways**: clicking a box scrolls
+the element list to its row, and clicking a row scrolls the canvas to its box. Without the
+second half, hovering a row for an element eight screens down lights up a box nobody can see.
+
+The boxes hang off `.canvas__stage`, not `.canvas`, and that is load-bearing: a percentage
+`top` resolves against the containing block's height, so the moment `.canvas` gained a
+`max-height` to scroll a tall capture, every box was laid out against the visible window
+instead of the picture and collapsed into the top of the frame. The stage is always the
+image's full height.
+
+Nothing records that a view scrolls — the tall screenshot *is* the record — so both places
+that care read it off the loaded image's natural size, past the same 3:1 (`isTallCapture`,
+`web/src/components/tallCapture.ts`). On the **views listing** a card is always one phone
+screen tall: a stitched capture is cropped to its top screenful (`object-fit: cover`) and
+carries a `scrollable` badge. Contained into a 9:16 frame it would be an unreadable
+hairline, and left to lay itself out it grew the card fifteen times its neighbours — an
+in-flow `height: 100%` resolves against an indefinite height, so the listing image is
+absolutely positioned and contributes nothing to the frame's size.
+
+**The known limit — rows that are identical to each other.** Identity still bottoms out at
+occurrence order, and the ordinal is only stable while the set of duplicates on screen is.
+Row scoping (step 4 above) moved that boundary a long way out: it now takes two rows alike
+in *every* text they contain before anything is indistinguishable. A list of genuinely
+identical rows — same label, same value, no ids — will still mis-match across frames.
+
+`DeviceSessionServiceTest` covers the loop against a fake driver with a scripted frame
+sequence: the union, the frame limit, the overlap guard, and pressing it on a screen that
+already has a view. No device in CI.
 
 ### Page-source dialects
 

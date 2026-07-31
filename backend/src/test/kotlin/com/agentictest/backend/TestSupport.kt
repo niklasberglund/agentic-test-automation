@@ -37,6 +37,15 @@ class TestRig {
     fun clearIdentityKeys(viewId: String) = transaction(db.database) {
         Elements.update({ Elements.viewId eq viewId }) { it[identityKey] = null }
     }
+
+    /**
+     * A view captured under an **older derivation** of the identity key. Not the same as no
+     * key at all, and it has to be treated the same way: the stored keys are well-formed but
+     * nothing a capture derives now can match them.
+     */
+    fun stampOldFormatIdentityKeys(viewId: String) = transaction(db.database) {
+        Elements.update({ Elements.viewId eq viewId }) { it[identityKey] = "k1:legacy#0" }
+    }
 }
 
 /** Deterministic, scriptable stand-in for the Anthropic call. */

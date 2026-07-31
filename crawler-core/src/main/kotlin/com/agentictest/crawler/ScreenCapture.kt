@@ -15,17 +15,20 @@ object ScreenCapture {
     fun buildManifest(pageSourceXml: String, suggestedSlug: String): SnapshotManifest {
         val nodes = UiHierarchyParser.parse(pageSourceXml)
         val counts = LocatorSynthesizer.resourceIdCounts(nodes)
-        // Threaded through the whole list so two elements with the same best locator are
-        // told apart by occurrence — see [ElementIdentity].
+        // Both computed over *every* parsed node, not just the interesting ones: whether a
+        // content-desc identifies one element or labels a class of them is a fact about the
+        // screen, and suppressed labels are part of the screen.
+        val identityCounts = ElementIdentity.FrameCounts(nodes)
+        // Threaded through the whole list so genuinely indistinguishable elements are told
+        // apart by occurrence — see [ElementIdentity].
         val occurrences = mutableMapOf<String, Int>()
         val elements = nodes.filter { it.isInteresting() }.map { node ->
-            val locators = LocatorSynthesizer.synthesize(node, counts)
             SnapshotElement(
                 description = node.describe(),
                 kind = node.guessKind(),
                 boundingBox = node.bounds?.let { BoundingBox(it.x1, it.y1, it.width, it.height) },
-                locators = locators,
-                identityKey = ElementIdentity.key(locators, occurrences),
+                locators = LocatorSynthesizer.synthesize(node, counts),
+                identityKey = ElementIdentity.key(node, identityCounts, occurrences),
             )
         }
         return SnapshotManifest(

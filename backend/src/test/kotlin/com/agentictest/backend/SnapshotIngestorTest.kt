@@ -3,6 +3,7 @@ package com.agentictest.backend
 import com.agentictest.backend.naming.ElementNamer
 import com.agentictest.backend.naming.NamedManifest
 import com.agentictest.backend.naming.SnapshotIngestor
+import com.agentictest.crawler.ElementIdentity
 import com.agentictest.model.CreateLocatorRequest
 import com.agentictest.model.ElementKind
 import com.agentictest.model.LocatorStrategy
@@ -35,7 +36,7 @@ class SnapshotIngestorTest {
         kind = ElementKind.BUTTON,
         boundingBox = null,
         locators = listOf(CreateLocatorRequest(LocatorStrategy.RESOURCE_ID, resourceId, 0)),
-        identityKey = "RESOURCE_ID:$resourceId#0",
+        identityKey = "${ElementIdentity.FORMAT}id:$resourceId#0",
     )
 
     /** Counts calls as well as recording them: naming is billed per call. */
@@ -147,7 +148,7 @@ class SnapshotIngestorTest {
 
         assertEquals(1, second.elementsAdded)
         assertEquals(2, namer.calls)
-        assertEquals(listOf("RESOURCE_ID:promo#0"), namer.named[1], "only the new element goes to the model")
+        assertEquals(listOf("${ElementIdentity.FORMAT}id:promo#0"), namer.named[1], "only the new element goes to the model")
         // The curated names from the first capture survive, and the new row is named by
         // the second call's first slot.
         assertEquals(

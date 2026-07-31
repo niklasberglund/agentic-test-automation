@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { blobUrl } from "../api/client";
 import type { Element } from "../api/types";
+import type { Reveal } from "./ElementList";
+import { isTallCapture } from "./tallCapture";
 
 interface Props {
   screenshotBlob: string | null | undefined;
@@ -14,6 +16,12 @@ interface Props {
   onActiveChange: (id: string | null) => void;
   /** Clicking a box asks the side panel to scroll that element's row into view. */
   onReveal: (id: string) => void;
+  /**
+   * The mirror of [onReveal], and only meaningful on a stitched capture: with a screenshot
+   * fifteen screens tall, hovering a row for an element far down it lights up a box nobody
+   * can see. Clicking the row scrolls the canvas to it.
+   */
+  reveal?: Reveal | null;
 }
 
 /**
@@ -29,8 +37,20 @@ export function ScreenshotCanvas({
   activeId,
   onActiveChange,
   onReveal,
+  reveal,
 }: Props) {
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const boxes = useRef(new Map<string, HTMLButtonElement>());
+
+  // Only ever scrolls the canvas's own overflow — `block: "nearest"` leaves the page
+  // alone when the box is already in view, so a reveal of something visible does nothing.
+  useEffect(() => {
+    if (!reveal) return;
+    const box = boxes.current.get(reveal.id);
+    if (!box) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "nearest" });
+  }, [reveal]);
 
   if (!screenshotBlob) {
     return (
@@ -71,53 +91,67 @@ export function ScreenshotCanvas({
   const area = (element: Element) => element.boundingBox!.width * element.boundingBox!.height;
   const ordered = [...boxed].sort((a, b) => area(b.element) - area(a.element));
 
-  return (
-    <div className="canvas">
-      <img
-        src={blobUrl(screenshotBlob)}
-        alt="Screen capture with element bounds overlaid"
-        onLoad={(event) =>
-          setNatural({
-            width: event.currentTarget.naturalWidth,
-            height: event.currentTarget.naturalHeight,
-          })
-        }
-      />
+  // Laid out at full height a stitched capture would push everything else off the page.
+  const tall = isTallCapture(natural);
 
-      {natural &&
-        ordered.map(({ element, ignored }, index) => {
-          const box = element.boundingBox!;
-          return (
-            <button
-              key={element.id}
-              type="button"
-              className={
-                `box${activeId === element.id ? " box--active" : ""}` +
-                (ignored ? " box--ignored" : "")
-              }
-              style={{
-                left: `${(box.x / natural.width) * 100}%`,
-                top: `${(box.y / natural.height) * 100}%`,
-                width: `${(box.width / natural.width) * 100}%`,
-                height: `${(box.height / natural.height) * 100}%`,
-                zIndex: index + 1,
-              }}
-              aria-label={
-                `${element.slug}${ignored ? " (ignored)" : ""}, ` +
-                `${box.width} by ${box.height} pixels at ${box.x}, ${box.y}`
-              }
-              onClick={() => onReveal(element.id)}
-              onMouseEnter={() => onActiveChange(element.id)}
-              onMouseLeave={() => onActiveChange(null)}
-              onFocus={() => onActiveChange(element.id)}
-              onBlur={() => onActiveChange(null)}
-            >
-              <span className="box__readout">
-                {element.slug} · {box.x},{box.y} {box.width}×{box.height}
-              </span>
-            </button>
-          );
-        })}
+  return (
+    <div className={`canvas${tall ? " canvas--tall" : ""}`}>
+      {/* The boxes' positioning context, and it has to be this element rather than
+          `.canvas`: a percentage `top` resolves against the containing block's height, and
+          once `.canvas` gained a max-height to scroll a stitched capture, that height was
+          the visible window rather than the picture. Every box collapsed into the top of
+          the frame. This wrapper is the image's full height, scrolled or not. */}
+      <div className="canvas__stage">
+        <img
+          src={blobUrl(screenshotBlob)}
+          alt="Screen capture with element bounds overlaid"
+          onLoad={(event) =>
+            setNatural({
+              width: event.currentTarget.naturalWidth,
+              height: event.currentTarget.naturalHeight,
+            })
+          }
+        />
+
+        {natural &&
+          ordered.map(({ element, ignored }, index) => {
+            const box = element.boundingBox!;
+            return (
+              <button
+                key={element.id}
+                type="button"
+                ref={(node) => {
+                  if (node) boxes.current.set(element.id, node);
+                  else boxes.current.delete(element.id);
+                }}
+                className={
+                  `box${activeId === element.id ? " box--active" : ""}` +
+                  (ignored ? " box--ignored" : "")
+                }
+                style={{
+                  left: `${(box.x / natural.width) * 100}%`,
+                  top: `${(box.y / natural.height) * 100}%`,
+                  width: `${(box.width / natural.width) * 100}%`,
+                  height: `${(box.height / natural.height) * 100}%`,
+                  zIndex: index + 1,
+                }}
+                aria-label={
+                  `${element.slug}${ignored ? " (ignored)" : ""}, ` +
+                  `${box.width} by ${box.height} pixels at ${box.x}, ${box.y}`
+                }
+                onClick={() => onReveal(element.id)}
+                onMouseEnter={() => onActiveChange(element.id)}
+                onMouseLeave={() => onActiveChange(null)}
+                onFocus={() => onActiveChange(element.id)}
+                onBlur={() => onActiveChange(null)}
+              >
+                <span className="box__readout">
+                  {element.slug} · {box.x},{box.y} {box.width}×{box.height}
+                </span>
+              </button>
+            );
+          })}
+      </div>
     </div>
   );
 }

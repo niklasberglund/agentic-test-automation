@@ -20,6 +20,17 @@ interface DeviceDriver {
 
     fun pageSource(): String
     fun screenshotPng(): ByteArray
+
+    /**
+     * Scroll the content up by [percent] of the screen — i.e. move down the page — and let
+     * the fling settle before returning, so the next [pageSource] is not read mid-animation.
+     *
+     * Deliberately less than a full screen at the call site: consecutive frames have to
+     * overlap, because a frame sharing no element with what came before is how a scrolling
+     * capture recognises that it has left the screen entirely.
+     */
+    fun scrollDown(percent: Double)
+
     fun quit()
 }
 
@@ -90,5 +101,45 @@ private class AppiumDeviceDriver(private val driver: AndroidDriver) : DeviceDriv
 
     override fun screenshotPng(): ByteArray = driver.getScreenshotAs(OutputType.BYTES)
 
+    /**
+     * `scrollGesture`, **not** `swipeGesture`. Both move the list, but a swipe is a flick:
+     * it hands the content to the fling physics and it coasts. Measured against a real
+     * catalog, a 0.6 "swipe" travelled well over a screen and the frames either side of it
+     * had no content in common — an entire product between them was never captured, and
+     * the loop's overlap guard could not see the gap because the app bar and the list
+     * container are in every frame regardless.
+     *
+     * A scroll moves by the fraction it is asked for and stops there, which is the whole
+     * requirement: consecutive frames have to overlap for this to be a capture of one
+     * screen rather than a sampling of it.
+     *
+     * The gesture area is inset vertically to keep it clear of the status bar and the
+     * navigation bar — a drag starting on either pulls down the notification shade or
+     * triggers back navigation instead of scrolling the app.
+     */
+    override fun scrollDown(percent: Double) {
+        val size = driver.manage().window().size
+        val inset = (size.height * EDGE_INSET).toInt()
+        driver.executeScript(
+            "mobile: scrollGesture",
+            mapOf(
+                "left" to 0,
+                "top" to inset,
+                "width" to size.width,
+                "height" to size.height - inset * 2,
+                "direction" to "down",
+                "percent" to percent,
+            ),
+        )
+        // The gesture returns when the finger lifts, not when the fling stops. Reading the
+        // hierarchy mid-animation yields bounds that are true of no moment in particular.
+        Thread.sleep(SETTLE_MILLIS)
+    }
+
     override fun quit() = driver.quit()
+
+    private companion object {
+        const val EDGE_INSET = 0.12
+        const val SETTLE_MILLIS = 700L
+    }
 }

@@ -8,7 +8,49 @@ import { DeleteViewDialog } from "../components/DeleteViewDialog";
 import { NewAppDialog } from "../components/NewAppDialog";
 import { NewVersionDialog } from "../components/NewVersionDialog";
 import { Rail } from "../components/Rail";
+import { isTallCapture } from "../components/tallCapture";
 import { useAppVersionSelection, VersionPicker } from "../components/VersionPicker";
+
+/**
+ * One card's picture, always exactly one phone screen tall so the grid reads as a grid.
+ *
+ * A stitched scrolling capture is many screens tall; contained into the frame it would be
+ * an unreadable sliver, so it is cropped to its top screenful and badged instead — the
+ * whole picture is a click away on the detail page, which is where it can actually be
+ * scrolled. Tallness is read off the loaded image because the repository stores no flag
+ * for it (see `tallCapture`).
+ */
+function CardFrame({ blob }: { blob?: string | null }) {
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const tall = isTallCapture(natural);
+
+  return (
+    <div className="card__frame">
+      {blob ? (
+        <img
+          src={blobUrl(blob)}
+          alt=""
+          loading="lazy"
+          className={tall ? "is-tall" : undefined}
+          onLoad={(event) =>
+            setNatural({
+              width: event.currentTarget.naturalWidth,
+              height: event.currentTarget.naturalHeight,
+            })
+          }
+        />
+      ) : (
+        <span className="card__frame--empty">no capture</span>
+      )}
+
+      {tall && (
+        <span className="card__scrollable" title="Scrolling capture — taller than one screen">
+          <span aria-hidden="true">↕</span> scrollable
+        </span>
+      )}
+    </div>
+  );
+}
 
 export function ViewsPage() {
   const [newAppOpen, setNewAppOpen] = useState(false);
@@ -104,13 +146,7 @@ export function ViewsPage() {
                   style={{ animationDelay: `${Math.min(index, 12) * 25}ms` }}
                 >
                   <Link to={`/views/${view.id}`} className="card">
-                    <div className="card__frame">
-                      {view.screenshotBlob ? (
-                        <img src={blobUrl(view.screenshotBlob)} alt="" loading="lazy" />
-                      ) : (
-                        <span className="card__frame--empty">no capture</span>
-                      )}
-                    </div>
+                    <CardFrame blob={view.screenshotBlob} />
                     <div className="card__meta">
                       <span className="card__slug">{view.slug}</span>
                       <span className="count">{view.elementCount ?? 0}</span>

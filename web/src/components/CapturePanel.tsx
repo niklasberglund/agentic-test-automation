@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import {
+  useCaptureScrollingView,
   useCaptureView,
   useDeviceSessions,
   useEndDeviceSession,
   useStartDeviceSession,
 } from "../api/hooks";
-import type { DeviceSession } from "../api/types";
+import type { DeviceSession, ScrollCaptureResult } from "../api/types";
 
 const DEFAULT_APPIUM_URL = "http://127.0.0.1:4723";
 
@@ -20,6 +21,23 @@ function message(error: unknown): string {
  */
 function Spinner() {
   return <span className="spinner" aria-hidden="true" />;
+}
+
+/**
+ * Why the loop stopped, in the operator's terms — the two non-`EXHAUSTED` endings mean the
+ * view is a *prefix* of the screen, and silently reporting them as success would leave
+ * someone wondering later why a row they can see on the phone was never captured.
+ */
+function scrollSummary(result: ScrollCaptureResult): string {
+  const got = `${result.framesCaptured} frames · ${result.elementsAdded} elements`;
+  switch (result.stoppedBecause) {
+    case "EXHAUSTED":
+      return `${got} — reached the end of the screen`;
+    case "FRAME_LIMIT":
+      return `${got} — hit the frame limit, there is probably more below`;
+    case "LEFT_THE_SCREEN":
+      return `${got} — a swipe navigated away; kept what came before it`;
+  }
 }
 
 /**
@@ -113,15 +131,25 @@ function StartSession({ versionId }: { versionId: string }) {
 function LiveSession({ session, versionId }: { session: DeviceSession; versionId: string }) {
   const [slug, setSlug] = useState("");
   const capture = useCaptureView(session.id, versionId);
+  const scrollCapture = useCaptureScrollingView(session.id, versionId);
   const end = useEndDeviceSession();
+
+  const named = slug.trim();
+  // Both captures drive the same device through the same session lock, so the second
+  // request would queue behind the first for however long it runs. Better to say no.
+  const busy = capture.isPending || scrollCapture.isPending;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const trimmed = slug.trim();
-    if (!trimmed) return;
+    if (!named) return;
     // Clearing the name is the signal that the capture landed and the next screen
     // needs its own name — the device has moved on by the time you read the result.
-    capture.mutate(trimmed, { onSuccess: () => setSlug("") });
+    capture.mutate(named, { onSuccess: () => setSlug("") });
+  }
+
+  function captureScrolling() {
+    if (!named) return;
+    scrollCapture.mutate(named, { onSuccess: () => setSlug("") });
   }
 
   return (
@@ -139,11 +167,7 @@ function LiveSession({ session, versionId }: { session: DeviceSession; versionId
           placeholder="name this screen, e.g. login"
           onChange={(event) => setSlug(event.target.value)}
         />
-        <button
-          type="submit"
-          className="btn btn--primary"
-          disabled={!slug.trim() || capture.isPending}
-        >
+        <button type="submit" className="btn btn--primary" disabled={!named || busy}>
           {capture.isPending ? (
             <>
               <Spinner />
@@ -153,10 +177,28 @@ function LiveSession({ session, versionId }: { session: DeviceSession; versionId
             "Capture view"
           )}
         </button>
+        {/* Secondary, not primary: most screens fit on the screen, and this one drives the
+            app on the device for half a minute. It should be the deliberate choice. */}
+        <button
+          type="button"
+          className="btn"
+          disabled={!named || busy}
+          onClick={captureScrolling}
+          title="Read the screen, scroll, and read again — one view holding the whole screen"
+        >
+          {scrollCapture.isPending ? (
+            <>
+              <Spinner />
+              Scrolling…
+            </>
+          ) : (
+            "Capture scrollable view"
+          )}
+        </button>
         <button
           type="button"
           className="btn btn--quiet"
-          disabled={end.isPending}
+          disabled={end.isPending || busy}
           onClick={() => end.mutate(session.id)}
         >
           {end.isPending ? "Ending…" : "End session"}
@@ -170,8 +212,19 @@ function LiveSession({ session, versionId }: { session: DeviceSession; versionId
           <span className="hint">
             Reading the screen, then naming its elements with Claude…
           </span>
+        ) : scrollCapture.isPending ? (
+          // Tens of seconds, and the app visibly moves under the operator's hands. Saying
+          // so is what separates "it is working" from "it has hung and grabbed my phone".
+          <span className="hint">
+            Reading the screen, scrolling it, and reading again — leave the device alone
+            until this finishes.
+          </span>
         ) : capture.isError ? (
           <span className="status--error">{message(capture.error)}</span>
+        ) : scrollCapture.isError ? (
+          <span className="status--error">{message(scrollCapture.error)}</span>
+        ) : scrollCapture.data ? (
+          <span className="capture__ok mono">{scrollSummary(scrollCapture.data)}</span>
         ) : capture.data ? (
           <span className="capture__ok mono">
             {capture.data.created
