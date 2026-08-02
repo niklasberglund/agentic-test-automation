@@ -5,6 +5,7 @@ import { useViews } from "../api/hooks";
 import { useTools } from "../api/tools";
 import { DayChart } from "../components/Meters";
 import { Pending } from "../components/Pending";
+import { PlanFailureBanner } from "../components/PlanFailures";
 import { useAppVersionSelection } from "../components/VersionPicker";
 import {
   ago,
@@ -55,6 +56,11 @@ export function DashboardPage() {
         <p className="sub" style={{ marginBottom: 20 }}>
           The ten-second answer. Nothing to answer with yet.
         </p>
+        {/* Before the hint, not after it: a suite whose tests all failed to plan produces no
+            runs at all, so "no runs recorded" is exactly what that looks like from here. The
+            banner is the difference between "nobody has run it" and "it ran and could not be
+            planned". */}
+        <PlanFailureBanner />
         <p className="hint">
           No runs recorded. Run the suite with{" "}
           <span className="mono">./gradlew :samples:e2e-tests:e2eTest</span> — the test library
@@ -71,6 +77,10 @@ export function DashboardPage() {
         The ten-second answer. Everything here links to the page that owns the details —
         nothing here has filters.
       </p>
+
+      {/* Above the verdict, because it is not part of it: a test that could not be planned is
+          neither passed nor failed and appears in none of the counts below. */}
+      <PlanFailureBanner />
 
       {/* B2 puts the latest *launch* here. There is no launch, so this is the latest result
           of each test case — the same number whenever the suite last ran end to end, and

@@ -235,6 +235,29 @@ export type PlanAction =
   | "ASSERT"
   | "CALL_TOOL";
 
+export type PlanStatus = "ACTIVE" | "INVALIDATED" | "FAILED";
+
+/**
+ * One stored plan. The report only reads FAILED ones — an attempt that could not be grounded,
+ * which is the single bad outcome with no run attached to it.
+ *
+ * `error` is non-null exactly on those, and `plan.steps` then holds whatever the model did
+ * produce: empty when it produced nothing, which is what "the repository has no screen this
+ * test is about" looks like from here.
+ */
+export interface StoredPlan {
+  id: string;
+  cacheKey: string;
+  testKey: string;
+  appVersionId: string;
+  status: PlanStatus;
+  generation: number;
+  model: string;
+  createdAt: number;
+  plan: { steps: { id: string; description: string; action: PlanAction }[] };
+  error?: string | null;
+}
+
 /** One row of the runs list. Deliberately cheap: no step detail, no plan JSON. */
 export interface RunSummary {
   id: string;

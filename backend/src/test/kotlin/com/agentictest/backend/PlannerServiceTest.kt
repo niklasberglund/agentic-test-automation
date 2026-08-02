@@ -228,6 +228,62 @@ class PlannerServiceTest {
         assertEquals(2, rig.planner.listPlans("user-can-log-in").maxOf { it.generation })
     }
 
+    /**
+     * The regression this exists for: a model with nothing to ground onto — a login test pointed
+     * at a repository holding no login screen — returns no steps at all. That used to validate
+     * clean, store ACTIVE, execute in zero time and report PASSED, so a test that could not be
+     * planned was indistinguishable from one that worked.
+     */
+    @Test
+    fun `a plan with no steps is rejected rather than stored as a plan that passes`() {
+        val rig = TestRig()
+        val (appName, versionLabel) = seed(rig)
+        rig.fakePlanner.enqueue(emptyList(), emptyList())
+
+        val failure = assertThrows<UngroundableStepException> { rig.planner.resolve(request(appName, versionLabel)) }
+
+        assertTrue(failure.message!!.contains("no steps"), "the message must say what was wrong: ${failure.message}")
+        assertEquals(2, rig.fakePlanner.callCount, "an empty plan gets the same one retry as any other invalid plan")
+        assertTrue(
+            rig.planner.listPlans("user-can-log-in").none { it.status == PlanStatus.ACTIVE },
+            "an ungroundable attempt must never become a runnable plan",
+        )
+    }
+
+    /** The report reads planning failures from here; without the row they exist only in a log. */
+    @Test
+    fun `an ungroundable attempt is stored as a FAILED plan carrying the reason`() {
+        val rig = TestRig()
+        val (appName, versionLabel) = seed(rig)
+        val bogus = listOf(PlanStep("s1", "tap ghost", Action.TAP, targetElementRef = "login.does_not_exist"))
+        rig.fakePlanner.enqueue(bogus, bogus)
+
+        assertThrows<UngroundableStepException> { rig.planner.resolve(request(appName, versionLabel)) }
+
+        val failed = rig.planner.listPlans(status = PlanStatus.FAILED)
+        assertEquals(1, failed.size)
+        assertEquals("user-can-log-in", failed.single().testKey)
+        assertTrue(failed.single().error!!.contains("login.does_not_exist"), "the reason names the bad ref")
+        // What it reached for is kept, not just what was wrong with it.
+        assertEquals(listOf("s1"), failed.single().plan.steps.map { it.id })
+    }
+
+    /** A failure is a dead end, never a cache entry: the next resolve plans from scratch. */
+    @Test
+    fun `a recorded failure does not stop the next resolve from succeeding`() {
+        val rig = TestRig()
+        val (appName, versionLabel) = seed(rig)
+        rig.fakePlanner.enqueue(emptyList(), emptyList())
+        assertThrows<UngroundableStepException> { rig.planner.resolve(request(appName, versionLabel)) }
+
+        rig.fakePlanner.enqueue(validSteps())
+        val recovered = rig.planner.resolve(request(appName, versionLabel))
+
+        assertFalse(recovered.fromCache)
+        assertEquals(2, recovered.plan.steps.size)
+        assertEquals(1, rig.planner.listPlans(status = PlanStatus.FAILED).size, "the failure is kept as history")
+    }
+
     private fun loginViewId(rig: TestRig, appName: String, versionLabel: String): String {
         val version = rig.repo.findVersion(rig.repo.findAppByName(appName)!!.id, versionLabel)!!
         return rig.repo.listViews(version.id).first { it.slug == "login" }.id

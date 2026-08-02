@@ -22,6 +22,7 @@ import com.agentictest.model.RunStatus
 import com.agentictest.model.RunStepDto
 import com.agentictest.model.ToolDto
 import org.jetbrains.exposed.sql.Database
+import org.jetbrains.exposed.sql.Op
 import org.jetbrains.exposed.sql.SortOrder
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.insert
@@ -95,11 +96,20 @@ class PlannerService(
             tx { Plans.update({ Plans.id eq stored.id }) { it[status] = PlanStatus.INVALIDATED.name } }
         }
 
-        val steps = generateValidatedSteps(request.nlName, request.nlSteps, repoViews, toolManifest, extraFeedback = null)
+        val generation = nextGeneration(cacheKey)
+        val steps = try {
+            generateValidatedSteps(request.nlName, request.nlSteps, repoViews, toolManifest, extraFeedback = null)
+        } catch (e: UngroundableStepException) {
+            // Record the attempt before rethrowing. Without this the failure exists only as a
+            // 422 the suite turns into a stack trace: no plan means no run to report, so the
+            // one thing the report never showed was a test that could not be planned at all.
+            recordFailedPlan(cacheKey, request.testKey, version.id, e, repoViews, toolManifest, generation)
+            throw e
+        }
         val plan = Plan(PLAN_SCHEMA_VERSION, request.testKey, version.id, steps)
         val planId = insertPlan(
             cacheKey, request.testKey, version.id, plan, repoViews, toolManifest,
-            generation = nextGeneration(cacheKey),
+            generation = generation,
         )
         return ResolveResponse(planId, fromCache = false, plan = plan, resolvedElements = resolveElements(plan, repoViews))
     }
@@ -232,11 +242,16 @@ class PlannerService(
         )
     }
 
-    fun listPlans(testKey: String?): List<com.agentictest.model.StoredPlanDto> = tx {
-        val query = if (testKey != null) {
-            Plans.selectAll().where { Plans.testKey eq testKey }
-        } else {
-            Plans.selectAll()
+    /**
+     * [status] narrows to one kind of row, which is how the report reads planning failures
+     * (`?status=FAILED`) without pulling every plan the repository has ever stored.
+     */
+    fun listPlans(testKey: String? = null, status: PlanStatus? = null): List<com.agentictest.model.StoredPlanDto> = tx {
+        val query = Plans.selectAll().where {
+            var op: Op<Boolean> = Op.TRUE
+            if (testKey != null) op = op and (Plans.testKey eq testKey)
+            if (status != null) op = op and (Plans.status eq status.name)
+            op
         }
         query.orderBy(Plans.createdAt to SortOrder.DESC).map { row ->
             com.agentictest.model.StoredPlanDto(
@@ -249,6 +264,7 @@ class PlannerService(
                 model = row[Plans.model],
                 createdAt = row[Plans.createdAt],
                 plan = json.decodeFromString(Plan.serializer(), row[Plans.planJson]),
+                error = row[Plans.error],
             )
         }
     }
@@ -283,9 +299,58 @@ class PlannerService(
         steps = plannerClient.generateSteps(ctx)
         problems = PlanValidator.validate(steps, repoViews, tools)
         if (problems.isNotEmpty()) {
-            throw UngroundableStepException("cannot ground step(s): " + problems.joinToString("; "))
+            throw UngroundableStepException(
+                "cannot ground step(s): " + problems.joinToString("; "),
+                attempted = steps,
+            )
         }
         return steps
+    }
+
+    /**
+     * Store a grounding failure as a [PlanStatus.FAILED] plan row, so the web report can show
+     * that this test could not be planned at all.
+     *
+     * It is a plans row rather than a table of its own because it is the same thing at the same
+     * key: the attempt that would have become generation N. Nothing reads it as a plan —
+     * [findActivePlan] filters on ACTIVE — so a failure can never be executed, and the next
+     * resolve regenerates from scratch exactly as it did before this existed.
+     *
+     * Recording it must never replace the failure being reported, so a write that itself fails
+     * is logged and swallowed: the caller is mid-throw with the real diagnosis.
+     */
+    private fun recordFailedPlan(
+        cacheKey: String,
+        testKey: String,
+        appVersionId: String,
+        failure: UngroundableStepException,
+        repoViews: List<RepoView>,
+        tools: List<ToolDto>,
+        generation: Int,
+    ) {
+        val plan = Plan(PLAN_SCHEMA_VERSION, testKey, appVersionId, failure.attempted)
+        try {
+            tx {
+                Plans.insert {
+                    it[Plans.id] = newId("plan")
+                    it[Plans.cacheKey] = cacheKey
+                    it[Plans.testKey] = testKey
+                    it[Plans.appVersionId] = appVersionId
+                    it[planJson] = json.encodeToString(Plan.serializer(), plan)
+                    it[status] = PlanStatus.FAILED.name
+                    it[repoFingerprint] = repo.repoFingerprint(appVersionId)
+                    it[dependencyFingerprint] = PlanDependencies.fingerprint(plan, repoViews, tools)
+                    it[model] = plannerClient.model
+                    it[promptVersion] = PlanPromptBuilder.promptVersion(tools.isNotEmpty())
+                    it[Plans.generation] = generation
+                    it[createdAt] = System.currentTimeMillis()
+                    it[error] = failure.message
+                }
+            }
+            logger.warn("Test '{}' could not be planned: {}", testKey, failure.message)
+        } catch (e: Exception) {
+            logger.warn("Could not record the planning failure for '{}'", testKey, e)
+        }
     }
 
     private fun resolveElements(plan: Plan, repoViews: List<RepoView>): List<ResolvedElement> {

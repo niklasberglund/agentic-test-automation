@@ -1,9 +1,11 @@
 package com.agentictest.backend.api
 
 import com.agentictest.backend.planner.PlannerService
+import com.agentictest.model.PlanStatus
 import com.agentictest.model.ReportRunRequest
 import com.agentictest.model.ResolveRequest
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -19,8 +21,14 @@ fun Route.planRoutes(planner: PlannerService, @Suppress("UNUSED_PARAMETER") json
         call.respond(planner.resolve(req))
     }
 
+    // `?status=FAILED` is how the report reads planning failures — attempts that could not be
+    // grounded, which produce no run and so appear nowhere else.
     get("/api/plans") {
-        call.respond(planner.listPlans(call.request.queryParameters["testKey"]))
+        val status = call.request.queryParameters["status"]?.let {
+            runCatching { PlanStatus.valueOf(it.uppercase()) }.getOrNull()
+                ?: throw BadRequestException("unknown plan status '$it'")
+        }
+        call.respond(planner.listPlans(call.request.queryParameters["testKey"], status))
     }
 
     delete("/api/plans/{id}") {

@@ -68,7 +68,8 @@ frontend needs no base-URL config.
 `/api/apps`, `/api/apps/{id}/versions`, `/api/app-versions/{id}/views`,
 `/api/app-versions/{id}/snapshots`, `/api/views/{id}`, `/api/views/{id}/elements`,
 `/api/elements/{id}`, `/api/elements/{id}/locators`, `/api/blobs` (POST) + `/api/blobs/{hash}`,
-`/api/plans`, `/api/plans/resolve`, `DELETE /api/plans/{id}`,
+`/api/plans` (`?testKey=`, `?status=` — `FAILED` is how the report reads planning failures),
+`/api/plans/resolve`, `DELETE /api/plans/{id}`,
 `/api/execution-runs` (+ `/{id}`), `/api/device-sessions`
 (+ `/{id}`, `/{id}/capture` and `/{id}/capture-scrolling`),
 `/api/app-versions/{id}/tools` (GET only — see "Custom domain tools"),
@@ -555,6 +556,39 @@ Plans are **not confirmed by a human** today: a re-plan activates immediately. T
 a confirmation flow would need is in place — plans are versioned by `generation`, superseded
 rows are kept, and `PlanDependencies` already computes exactly what changed — so gating
 activation behind review is an additive change, not a redesign.
+
+### A plan that could not be made is an outcome, and it is reported
+
+**An empty plan is rejected.** `PlanValidator` used only to check the steps it was given, so a
+step list of length zero validated perfectly — there was nothing to find fault with. That is
+not a hypothetical: asked to plan "user can log in with valid credentials" against an app
+version whose repository holds no login screen, the model has nothing to map onto and returns
+no steps. The result was stored `ACTIVE`, hit the cache forever after, executed in zero time
+and reported **`PASSED`** — a test that could not be planned was indistinguishable from one
+that worked, which is the single worst outcome this design can produce. An empty step list is
+never a correct reading of a test.
+
+**A grounding failure is stored, because otherwise nothing in the report can see it.** Every
+panel of the web UI is derived from execution runs, and this is the one bad outcome that
+produces none: `resolve` throws, the suite errors, and no run is ever reported. The test simply
+stops appearing, which reads like nobody ran it.
+
+So `resolve` records the attempt as a plans row with `status = FAILED` — the value `PlanStatus`
+has always carried and nothing ever wrote — with `error` holding the validator's problems
+(`V8__plan_failures.sql`) and `plan_json` holding whatever steps the model did produce, so what
+it reached for is visible beside what was wrong with it. Rules:
+
+- **It is never readable as a plan.** `findActivePlan` filters on `ACTIVE`, so a failure can
+  never be executed or hit the cache; the next resolve plans from scratch exactly as before.
+- **A failed attempt consumes a generation number.** It was that generation's try.
+- **Recording it must never displace the failure.** The write is wrapped and swallowed on error
+  — the caller is mid-throw with the real diagnosis.
+- `GET /api/plans?status=FAILED` serves them. The web UI shows a table on `/analytics` and a
+  banner on `/dashboard`, deliberately *above* the verdict and *inside* the no-runs empty state:
+  a test that could not be planned is neither passed nor failed and appears in none of the
+  counts, and a suite whose every test failed to plan looks exactly like a suite nobody ran.
+
+This is not a `<Pending>` panel — the data is real, and it is styled as the failure it is.
 
 ### Cache key vs. dependency fingerprint
 

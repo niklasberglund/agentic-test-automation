@@ -422,6 +422,12 @@ data class StoredPlanDto(
     val model: String,
     val createdAt: Long,
     val plan: Plan,
+    /**
+     * Why this attempt could not be grounded. Non-null exactly on [PlanStatus.FAILED] rows;
+     * `plan` then holds whatever steps the model did produce, which is empty when it produced
+     * none — the case that used to execute as a pass.
+     */
+    val error: String? = null,
 )
 
 /**

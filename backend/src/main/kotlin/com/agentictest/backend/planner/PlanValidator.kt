@@ -6,8 +6,17 @@ import com.agentictest.model.ElementKind
 import com.agentictest.model.PlanStep
 import com.agentictest.model.ToolDto
 
-/** Raised when a plan cannot be grounded against the ACTIVE repository even after a retry. */
-class UngroundableStepException(message: String) : RuntimeException(message)
+/**
+ * Raised when a plan cannot be grounded against the ACTIVE repository even after a retry.
+ *
+ * [attempted] is what the model produced on the last try, kept so the stored failure can show
+ * what it reached for rather than only what was wrong with it. It is empty when the model
+ * returned no steps at all, which is itself the most common reason to be here.
+ */
+class UngroundableStepException(
+    message: String,
+    val attempted: List<PlanStep> = emptyList(),
+) : RuntimeException(message)
 
 /**
  * The main defense against hallucinated targets: every `targetElementRef` must resolve to an
@@ -24,6 +33,17 @@ object PlanValidator {
         val byRef: Map<String, ElementKind> = repo.flatMap { it.elements }.associate { it.ref to it.kind }
         val toolsByRef: Map<String, ToolDto> = tools.associateBy { it.ref }
         val problems = mutableListOf<String>()
+
+        // A plan with no steps is the failure this validator exists to catch, wearing its most
+        // dangerous disguise: it grounds cleanly (there is nothing to ground), executes in zero
+        // time, and reports PASSED. Asked to plan a login against a repository holding no login
+        // screen, the model has nothing to map onto and returns exactly this. An empty step list
+        // is never a correct reading of a test — a test that asserts nothing is not a test.
+        if (steps.isEmpty()) {
+            problems += "the plan has no steps — nothing in the ELEMENT REPOSITORY matches what " +
+                "this test describes, so it cannot be grounded. Check the app version being " +
+                "planned against holds the screens the test talks about."
+        }
 
         steps.forEach { step ->
             if (step.action == Action.CALL_TOOL) {

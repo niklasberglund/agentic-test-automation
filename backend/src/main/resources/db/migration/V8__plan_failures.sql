@@ -1,0 +1,12 @@
+-- A plan that could not be grounded is a fact about a test, and until now it was only a stack
+-- trace in the suite's output: the resolve 422'd, the JUnit test failed, and because there was
+-- no plan there was no run to report, so nothing about it reached the report at all.
+--
+-- Such an attempt is now stored as a plans row with status FAILED (the value the PlanStatus
+-- enum has always carried and nothing ever wrote), `plan_json` holding whatever steps the model
+-- did produce, and `error` holding the validator's problems.
+--
+-- Only FAILED rows carry an error, which is why the column is nullable rather than defaulted:
+-- an empty string on every successful plan would read as "there was a problem, and it was
+-- blank". Note a failed attempt consumes a generation number — it was that generation's try.
+ALTER TABLE plans ADD COLUMN error TEXT;

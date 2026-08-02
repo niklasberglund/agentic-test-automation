@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useRuns } from "../api/runs";
 import { DayChart, RateBar } from "../components/Meters";
 import { Pending } from "../components/Pending";
+import { PlanFailures } from "../components/PlanFailures";
 import { commonFailingStep, displayName, toDayBuckets, toTestCases } from "../report/derive";
 
 /**
@@ -180,6 +181,11 @@ export function AnalyticsPage() {
           </Pending>
         </div>
       </div>
+
+      {/* Beside the re-plan log because they are the two halves of one story: what happened to
+          the mapping between the Markdown and the repository. One moved; the other never got
+          made. Only the second is stored today. */}
+      <PlanFailures />
 
       <div className="card">
         <h3 className="card__head">Re-plan log</h3>

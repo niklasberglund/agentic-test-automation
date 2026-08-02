@@ -104,6 +104,8 @@ object Plans : Table("plans") {
     val promptVersion = varchar("prompt_version", 32)
     val generation = integer("generation")
     val createdAt = long("created_at")
+    /** Why grounding failed. Set only on [PlanStatus.FAILED] rows — see `V8__plan_failures.sql`. */
+    val error = text("error").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
