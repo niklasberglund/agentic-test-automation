@@ -11,7 +11,7 @@ sections.
 | Module | What it is |
 | --- | --- |
 | `core-model` | Plan DSL, DTOs, enums shared by everything else |
-| `backend` | Ktor HTTP API + SQLite (Exposed/Flyway) + Claude-backed planner |
+| `backend` | Ktor HTTP API + SQLite (Exposed/Flyway) + LLM-backed planner (OpenRouter) |
 | `crawler-core` | Appium page-source → element manifest + fingerprint |
 | `crawler-cli` | `crawl` CLI that snapshots a running app into the backend |
 | `test-library` | Runtime the sample e2e tests use |
@@ -53,10 +53,15 @@ frontend needs no base-URL config.
 - `PORT` — default `8080`
 - `DATA_DIR` — default `data`, resolved against the process working directory; under
   `./gradlew :backend:run` that lands in `backend/data/` (`agentic.db` + `blobs/`)
-- `ANTHROPIC_API_KEY` — required for the planner routes (`/api/plans/*`); the client is
-  built from env at startup via `AnthropicOkHttpClient.fromEnv()`. Also enables element
-  naming at capture (below) — without a key, captures still work and land unnamed.
+- `OPENROUTER_API_KEY` — required for the planner routes (`/api/plans/*`); one
+  `OpenAIOkHttpClient` pointed at OpenRouter is built at startup and shared. Also enables
+  element naming at capture (below) — without a key, captures still work and land unnamed.
 - `ELEMENT_NAMING` — set to `false` to skip the naming pass with a key present
+- `OPENROUTER_PLANNER_MODEL` / `OPENROUTER_NAMING_MODEL` — the **initial** model for each,
+  used only while the `settings` table has no row for it. Once anyone saves in the UI, the
+  stored value wins and these are ignored. See [Which model runs](#which-model-runs).
+- `SUITE_PROJECT_DIR` / `SUITE_GRADLE_TASK` — where and what **Run tests** spawns. See
+  [Running the suite from the UI](#running-the-suite-from-the-ui).
 
 ## API surface
 
@@ -66,7 +71,9 @@ frontend needs no base-URL config.
 `/api/plans`, `/api/plans/resolve`, `DELETE /api/plans/{id}`,
 `/api/execution-runs` (+ `/{id}`), `/api/device-sessions`
 (+ `/{id}`, `/{id}/capture` and `/{id}/capture-scrolling`),
-`/api/app-versions/{id}/tools` (GET only — see "Custom domain tools").
+`/api/app-versions/{id}/tools` (GET only — see "Custom domain tools"),
+`/api/launches` (POST starts the suite, GET lists) + `/{id}` and `/{id}/stop`,
+`/api/models` (GET, the curated model list) and `/api/settings/models` (GET + PUT).
 
 There is no `/api/views` collection route — a 404 there is expected.
 
@@ -122,8 +129,8 @@ capture](#capturing-a-screen-that-does-not-fit-capture-scrollable-view)).
 
 ### Naming a capture (`SnapshotIngestor` + `ElementNamer`)
 
-Both capture routes go through `SnapshotIngestor.ingest`, which names a screen with
-Claude before handing it to `ingestSnapshot`. `AnthropicElementNamer` sends the
+Both capture routes go through `SnapshotIngestor.ingest`, which names a screen with a
+vision model before handing it to `ingestSnapshot`. `OpenRouterElementNamer` sends the
 screenshot plus the element table and gets back, as structured output, a slug and
 description per element and a description of the view.
 
@@ -143,7 +150,7 @@ Rules that hold the design together:
 - **A naming failure never fails a capture.** `ElementNamer`'s contract is total, and
   `SnapshotIngestor` catches anyway. A capture is the expensive half — the operator has
   the app on the right screen, in their hand — and unnamed elements are just a curation
-  chore. Without `ANTHROPIC_API_KEY` the namer is `ElementNamer.NOOP`.
+  chore. Without `OPENROUTER_API_KEY` the namer is `ElementNamer.NOOP`.
 - **Proposed slugs are normalised and de-duplicated at ingest** (`uniqueSlug`), because
   a slug is half of the `view.element` ref a plan targets. A blank or missing proposal
   falls back to `element_N`, which is what every capture got before this existed.
@@ -159,7 +166,7 @@ toast (`web/src/components/Toasts.tsx`, via `useTokenToast` in `useCaptureView`)
 echoes a line.
 
 `tokenUsage` is **null, not zero**, when no model was reached — a re-capture that revealed
-nothing new, a missing `ANTHROPIC_API_KEY`, or a namer that failed and fell back. That is
+nothing new, a missing `OPENROUTER_API_KEY`, or a namer that failed and fell back. That is
 what makes "this capture was free" distinguishable from "this capture used no tokens",
 which is not a thing, and it is why no toast appears on a re-capture of an unchanged
 screen. Pinned by `SnapshotIngestorTest.token usage rides back on the capture that spent
@@ -168,6 +175,12 @@ it, and only that one`.
 `SnapshotResult.elementsAdded` rides along for the same reason: a re-capture that quietly
 gained nine list rows would otherwise be indistinguishable from one that gained nothing.
 The CLI echoes it; the web toast puts it in the message.
+
+`TokenUsage.model` names what spent them, and the toast's detail line ends with it. A
+token count means something different on each model, and the model is now a setting
+someone may have changed this morning. Summing two usages from *different* models drops
+the name rather than picking one — in practice they always agree, since one operator
+action reads the setting once.
 
 The toast is generic: `useToasts().push` takes any transient notice, and `useTokenToast`
 is the wrapper that formats a `TokenUsage` and no-ops on null. Any future LLM-backed
@@ -520,7 +533,7 @@ keyed by session id — a backend restart drops them, which is why the frontend 
 
 A **plan** is the bridge between the three layers: the Markdown says "tap the login
 button" in English, the repository holds named elements with locators, and the plan is
-Claude's mapping from one to the other — `s5 TAP login.login_button`. That mapping is a
+the model's mapping from one to the other — `s5 TAP login.login_button`. That mapping is a
 guess, and `PlanValidator` can only check the ref *exists*, not that it is *right*.
 
 The design decision: **a plan is generated once and replayed verbatim until the elements it
@@ -569,6 +582,60 @@ change *does* trigger a re-plan: the element no longer means what it meant when 
 was made.
 
 `repoFingerprint` is still stored on the plan row, as provenance only.
+
+### Which model runs
+
+Two models, chosen independently, both OpenRouter slugs, both global to the backend rather
+than per app version — which model reaches which provider is a fact about this deployment,
+not about an app. `ModelSettingsService` owns them, `GET /api/models` serves the curated
+shortlist (`ModelCatalog`) the UI's dropdowns are drawn from, and `PUT /api/settings/models`
+writes the choice to the `settings` table.
+
+- **The model is read per call, never captured at construction.** Both clients are built
+  once at startup, so `PlannerModelClient.model` and the namer's read are properties that
+  hit the service. Otherwise every change would need a restart, and being able to switch the
+  naming model and re-capture in ten seconds is the whole feature.
+  `ModelSettingsTest.an update is visible to the next read without rebuilding anything` pins it.
+- **Changing the planner model re-plans everything, by design.** `model` is in `PlanCacheKey`,
+  so a different model is a different key. Note the shape of that: a new key is a cache
+  **miss**, not a superseded plan — no drift log, and `generation` restarts at 1, unlike the
+  dependency drift in the table above. That is the honest reading, since nothing links the
+  old mapping to the new key. Migrating to OpenRouter did this once on its own, because
+  `claude-opus-5` became `anthropic/claude-opus-5`; `V6__model_settings.sql` says so.
+- **Changing the naming model changes nothing that is stored.** Names are written once at
+  capture and curated by hand from then on; a re-capture never rewrites an existing element.
+- **The curated list is a shortlist, not a whitelist.** Any slug is accepted — OpenRouter is
+  the authority on what exists, and a list that cannot be escaped goes stale the week a model
+  ships. Every listed model was checked for structured-output support, which is not optional:
+  both calls read the response back as a typed POJO and have no prose fallback. Sending
+  `provider: { require_parameters: true }` keeps OpenRouter from routing to an endpoint of the
+  right model that would ignore `response_format`.
+- **The one refusal: a model that cannot see, for naming.** `ModelCatalog.isKnownTextOnly`
+  gates it and the route 400s. It would not error at runtime — it would name elements from the
+  mechanical description alone and the capture would land looking fine, which is the exact
+  outcome the screenshot is there to prevent. An *unknown* slug is not checked: the same
+  incompleteness that makes the catalog non-exhaustive makes it unable to rule on what is
+  outside it.
+
+`PlanPojoSchemaTest` is what proves the structured-output schemas still derive and validate —
+no API key needed, since `responseFormat(Class)` validates while the params are built. Without
+it the failure surfaces as a 500 on a live resolve, because every unit test fakes the client.
+
+#### Blank is absent (`toPlanStep`)
+
+Strict JSON-schema mode makes **every** property required — that is the price of getting a typed
+object back instead of prose — so a model with nothing to say for an optional field sends `""`
+rather than omitting it. Anthropic's structured output omitted them. The plan DSL's contract is
+null-means-absent, and `toPlanStep` in `OpenRouterPlannerClient.kt` is where the one becomes the
+other; `PlanStepMappingTest` pins it.
+
+This is not tidying. `PlanValidator` rejects a non-`CALL_TOOL` step whose `toolRef` is non-null —
+correctly, since a TAP that names a tool is a mis-mapping — so a `toolRef` of `""` fails **every**
+plan, burns the single allowed retry, and reports `UngroundableStepException` on a plan whose refs
+are all correct. The nested `assertion` gets the same treatment for a quieter reason: strict mode
+fills it in on every step, and `PlanDependencies` reads assertion refs, so a stray one on a TAP
+would enlarge the plan's dependency set and re-plan it for a change to an element it never touches.
+Normalise at the boundary; the validator's rule is right.
 
 ### Why there is no self-heal
 
@@ -627,6 +694,10 @@ case here, because a tool step has no screenshot anyone could check it against.
 both non-destructive and both via `adb`.
 
 ### Tools run in the test process, never in the backend
+
+This holds even though the backend can now *start* the suite (see [Running the suite from the
+UI](#running-the-suite-from-the-ui)) — it spawns a process, it does not execute a plan, and no
+tool is ever loaded into it.
 
 The tool needs the domain's network and credentials; the machine running the tests has them.
 So the manifest travels **on every `ResolveRequest`** rather than being configured
@@ -703,7 +774,7 @@ The organising unit is a *launch* (one invocation of the suite) and the five sec
 | Route | Answers |
 | --- | --- |
 | `/dashboard` | is it OK right now, and where do I look — summary and routing only, no filters |
-| `/launches` | each execution, expandable to its runs; `/runs/{id}` is the storyboard |
+| `/launches` | each execution, expandable to its runs, and where a run is **started**; `/runs/{id}` is the storyboard |
 | `/tests` | each test case over time — pass rate, trend, streak; `/tests/{testKey}` is one test |
 | `/analytics` | trends and why — results over time, worst tests, token spend, the re-plan log |
 | `/repository` | the ground truth: views, elements, captures, and `/repository/tools` |
@@ -717,6 +788,17 @@ list of features.
 **Pre-B2 URLs redirect** (`/views`, `/views/:id`, `/tools`, `/runs`) — a view detail page is
 the sort of link people paste to each other.
 
+`/settings` is **not a sixth section**, and is reached by a gear at the right end of the top
+bar rather than from the nav. It changes what the backend will *configure* itself to do, which
+is a standing choice rather than an act; and it is not a repository sub-page either — the
+subnav's stated meaning is "what a plan can be grounded onto", and a model choice is not that.
+It holds the two model dropdowns and nothing else.
+
+The five sections are otherwise a report, with one deliberate exception: **Run tests** on
+`/launches`. Starting a run is not configuration and not a repository edit — it is the act the
+whole report is about, and it belongs on the page that shows the result rather than behind a
+gear.
+
 ### The design it replaced is preserved, not deleted
 
 `design-proposals/proposal-i-inspector/` holds the previous UI — dark, hairline, one signal
@@ -729,8 +811,10 @@ change.
 
 ### Skeletons, not fake data
 
-B2 is designed around data the backend does not report: launches, durations, tags, token
-spend, re-plan provenance. Most of the report survives that, because a test's history is its
+B2 is designed around data the backend does not report: durations, suite names, token spend,
+re-plan provenance. (Launches were on that list and are not any more — see [Running the suite
+from the UI](#running-the-suite-from-the-ui).) Most of the report survives that, because a
+test's history is its
 own runs — pass rate, trend, streak, and the newly-failing / newly-fixed / still-failing
 deltas are all derived client-side in `web/src/report/derive.ts` from the one
 `GET /api/execution-runs` the list already loads.
@@ -746,10 +830,12 @@ dashed and hatched, naming the exact wire field it waits on and pointing at
   pending panel is deliberately empty, and has to read that way.
 - **Names are guardrails.** Where a derived figure is *close to* what B2 wanted but not the
   same question, it is named for what it actually is — `latestPerTest`, not `latestLaunch`,
-  so no page can quietly present one as the other. Every run today is in the **ad-hoc**
-  bucket, which is not a placeholder: it is the bucket B2 designed for runs with no launch,
-  and it is an accurate picture of the backend.
-- Deleting a `<Pending>` is the entire migration when its field starts arriving.
+  so no page can quietly present one as the other. The **ad-hoc** bucket is not a placeholder
+  either: it is the bucket B2 designed for runs with no launch, and it is now what it was
+  always meant to be — the runs somebody started themselves, beside the launches.
+- Deleting a `<Pending>` is the entire migration when its field starts arriving — but a panel
+  waiting on four fields of which two now arrive gets **narrowed, not deleted**. A panel that
+  quietly stops naming what is still missing is the same lie as an invented figure.
 
 ## Visualizing runs
 
@@ -814,9 +900,9 @@ Rules:
 
 ## Running the sample test suite
 
-`samples/e2e-tests` is the M1 proof: `login.test.md` planned by Claude against the
+`samples/e2e-tests` is the M1 proof: `login.test.md` planned against the
 repository and executed through Appium. It needs a device, the backend, an
-`ANTHROPIC_API_KEY` and My Demo App installed, so it is **excluded from
+`OPENROUTER_API_KEY` and My Demo App installed, so it is **excluded from
 `./gradlew build`** and run explicitly:
 
 ```bash
@@ -829,12 +915,82 @@ Run config lives in `samples/e2e-tests/src/test/resources/agentic-test.propertie
 `APP_VERSION` is how CI names the build actually on the device. The Markdown never names
 an app or version; that is what keeps a test version-agnostic.
 
-Tests are JUnit + Appium on this machine. The backend's only run-time role is serving the
-plan; the web UI has none at all.
+Tests are JUnit + Appium on this machine. The backend's run-time role is serving the plan and,
+if the run was started from the UI, having spawned the process — nothing more.
 
 Full setup, curation notes and the "what a correct M1 looks like" checklist (cache hit on
 re-run, ungroundable step, targeted re-plan) are in
 **[samples/e2e-tests/README.md](samples/e2e-tests/README.md)**.
+
+## Running the suite from the UI
+
+**Run tests** on `/launches` starts the same suite the command above does. `POST /api/launches`
+spawns `./gradlew :samples:e2e-tests:e2eTest` as a subprocess, exactly as `AppiumServerManager`
+spawns the Appium server, and that is the whole of the backend's involvement in execution: the
+suite discovers its own Markdown, loads its own tools through `ServiceLoader`, opens its own
+Appium session, and reports over the routes it already used. Nothing about a run happens in the
+backend or the browser.
+
+The rejected design was the backend depending on `test-library` and driving its own Appium
+session. It cannot work: a domain tool lives on the test suite's classpath with its SDK and its
+credentials, so every `CALL_TOOL` step would break — quietly, since the plans naming those tools
+are already stored and valid.
+
+- `SUITE_PROJECT_DIR` — where to run it. Defaults to the nearest ancestor of the working
+  directory that holds a `gradlew`, because `./gradlew :backend:run` puts the backend's working
+  directory at `backend/` (the same reason `DATA_DIR` lands in `backend/data`), and taking that
+  literally would break the button for the documented way of starting the backend. Wherever it
+  points, the wrapper is checked *before* spawning, so a misconfiguration reads as one.
+- `SUITE_GRADLE_TASK` — default `:samples:e2e-tests:e2eTest`.
+- The tag box maps to `-Dagentic.tags`, so what runs from the button and what runs from a
+  terminal are selected the same way. Blank means all, and is passed as no flag at all.
+
+**Three guards, all 409, and all about one device.**
+
+1. One suite at a time.
+2. Not while a device session is open — and, symmetrically, no device session while a suite is
+   running. `DeviceSessionService` holds a real driver on the same phone; a capture taken during
+   a run photographs whatever screen the test was on, and lands looking like a good capture.
+3. `SUITE_PROJECT_DIR` must be able to hold a build.
+
+`POST /api/launches/{id}/stop` kills it. A hung suite holds the device, and the way out of that
+must not be restarting the backend.
+
+### Launches, and why a run without one is not a bug
+
+The launch entity is [REPORTINGPLAN.md](REPORTINGPLAN.md) §1, landed as `V7__launches.sql` (§1
+says V6; V6 went to model settings first). Its rules are that plan's: `sequence` is minted
+server-side per app version, and `execution_runs.launch_id` is **nullable permanently** — a
+suite run from a terminal or an IDE is ad-hoc and always will be, which is why `/launches` still
+groups those by day below the real launches. `AgenticConfig` reads the id from
+`AGENTIC_LAUNCH_ID`, env only: a launch id is never authored, and a stale one in a properties
+file would attach runs to somebody else's launch.
+
+**No verdict is stored.** `passed`/`failed` are counted from the runs on every read, so the two
+cannot disagree, and a launch being polled mid-suite is a running tally rather than a wrong
+final score.
+
+What *is* stored is what only the spawner knows, and it is deliberately beyond §1: `finished_at`,
+`exit_code` and `failure`. An empty run list cannot distinguish "the suite crashed during the
+Gradle build" from "the tag selection matched nothing", and that difference is the entire
+diagnostic value of pressing the button. `LaunchState` is derived from those three columns
+rather than from live process state, so it reads the same after a restart:
+
+| | means |
+| --- | --- |
+| `RUNNING` | spawned, no exit recorded |
+| `EXITED` | `exitCode` says how; zero with no runs is usually a selection that matched nothing |
+| `FAILED_TO_START` | never got as far as a command line — `failure` says why |
+| `UNKNOWN` | it started, then the backend watching it stopped (`closeOrphans` at boot) |
+
+`UNKNOWN` is not a failure. The runs it produced are still its runs; what is missing is only how
+the process ended.
+
+The suite's output is drained into a bounded tail — the pipe has to be read or the child wedges
+— and shown **only for a launch that produced no runs**, since that is the only case where it is
+the answer. `SuiteLauncherTest` and `LaunchServiceTest` cover all of this against `/bin/sh`
+rather than Gradle: single occupancy, the exit code, the tail, killing a hung child, per-version
+numbering, and the ad-hoc path continuing to work untouched.
 
 ## Commit messages
 

@@ -58,7 +58,7 @@ class ExecutionRunReadTest {
 
     private fun planFor(rig: TestRig): String {
         val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(threeSteps())
+        rig.fakePlanner.enqueue(threeSteps())
         return rig.planner.resolve(
             ResolveRequest(
                 testKey = "user-can-log-in",
@@ -143,7 +143,7 @@ class ExecutionRunReadTest {
                 assertion = Assertion(AssertionKind.VISIBLE, targetElementRef = "login.login_button"),
             ),
         )
-        rig.fakeClaude.enqueue(steps)
+        rig.fakePlanner.enqueue(steps)
         val planId = rig.planner.resolve(
             ResolveRequest("assert-test", "assert test", listOf("the login button is visible"), appName, versionLabel),
         ).planId
@@ -178,5 +178,37 @@ class ExecutionRunReadTest {
     @Test
     fun `no runs is an empty list, not a failure`() {
         assertEquals(emptyList<Any>(), TestRig().planner.listRuns())
+    }
+
+    /**
+     * The ad-hoc path — a suite somebody started themselves. It is permanent, not a state to be
+     * migrated away from, so a run that names no launch must keep reading exactly as it always
+     * did: present in the unfiltered listing, with a null launch id and nothing else changed.
+     */
+    @Test
+    fun `a run reported without a launch is unchanged by launches existing`() {
+        val rig = TestRig()
+        val planId = planFor(rig)
+        rig.planner.reportRun(
+            ReportRunRequest(planId, RunStatus.PASSED, listOf(StepResultReport("s1", null, true))),
+        )
+
+        val run = rig.planner.listRuns().single()
+        assertNull(run.launchId)
+        assertEquals(RunStatus.PASSED, run.status)
+        assertEquals(3, run.stepCount)
+    }
+
+    @Test
+    fun `filtering by launch returns that launch's runs and nothing else`() {
+        val rig = TestRig()
+        val planId = planFor(rig)
+        val step = listOf(StepResultReport("s1", null, true))
+        rig.planner.reportRun(ReportRunRequest(planId, RunStatus.PASSED, step, "launch_a"))
+        rig.planner.reportRun(ReportRunRequest(planId, RunStatus.PASSED, step, "launch_b"))
+        rig.planner.reportRun(ReportRunRequest(planId, RunStatus.PASSED, step))
+
+        assertEquals(3, rig.planner.listRuns().size)
+        assertEquals(listOf("launch_a"), rig.planner.listRuns("launch_a").map { it.launchId })
     }
 }

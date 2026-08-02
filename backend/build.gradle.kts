@@ -24,7 +24,7 @@ dependencies {
     implementation(libs.hikari)
     runtimeOnly(libs.sqlite.jdbc)
 
-    implementation(libs.anthropic.java)
+    implementation(libs.openai.java)
     implementation(libs.jackson.annotations)
 
     implementation(libs.slf4j.api)

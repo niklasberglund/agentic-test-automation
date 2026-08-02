@@ -220,6 +220,28 @@ dd {
   text-overflow: ellipsis;
 }
 
+/* Settings: an icon, not a sixth nav entry. Sized and coloured like the environment
+   readout it sits beside, so it reads as part of the bar's furniture rather than as a
+   destination competing with the five. */
+.topbar__gear {
+  flex: none;
+  margin-left: 14px;
+  display: flex;
+  align-items: center;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+
+.topbar__gear:hover {
+  color: var(--text);
+}
+
+.topbar__gear--on {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
 @media (max-width: 860px) {
   .topbar {
     height: auto;
@@ -232,6 +254,13 @@ dd {
   .topbar__env {
     margin-left: 0;
     width: 100%;
+  }
+
+  /* The env readout takes the full row here, which would otherwise push the gear onto
+     a line of its own. */
+  .topbar__gear {
+    margin-left: 0;
+    order: -1;
   }
 }
 
@@ -850,6 +879,8 @@ tbody tr:last-child td {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
+  /* The live sweep (below) hangs off this, spanning the whole card rather than just its header. */
+  position: relative;
 }
 
 .launch__row {
@@ -883,6 +914,9 @@ tbody tr:last-child td {
 
 .launch__id {
   font: 700 14px var(--mono);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 
 .launch__id--adhoc {
@@ -925,6 +959,163 @@ tbody tr:last-child td {
 .launch__note {
   padding: 12px 18px;
   border-bottom: 1px solid var(--line-soft);
+}
+
+/* --- a launch that is still running --------------------------------------- */
+
+/*
+ * Motion is confined to the launch that is actually live, and it says one thing: something is
+ * happening that you are not being told the size of. There is no percentage anywhere in this
+ * feature — the backend knows how many tests have reported, never how many there will be — so
+ * every moving part here is deliberately indeterminate. A bar that filled would be a guess.
+ */
+
+.launch--live {
+  border-color: var(--accent-dim);
+}
+
+/*
+ * A sweep along the top edge of the row, in the accent. It sits on the container rather than
+ * inside the button so it spans the full width including the expanded body — the whole card is
+ * what is in flight, not the header.
+ */
+.launch--live::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 2px;
+  /* A fixed fraction of the card, moved by `transform` rather than `background-position`:
+     the travel distance is then a plain multiple of the bar's own width, and the animation
+     stays on the compositor. */
+  width: 30%;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  animation: launch-sweep 1.5s ease-in-out infinite;
+}
+
+@keyframes launch-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+/* The same live dot the capture panel uses, so "something is on the device" reads the same
+   way in both places. */
+.launch__live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.8s ease-in-out infinite;
+  flex: none;
+}
+
+/*
+ * The tally counts up as runs land, so it gets a beat when it changes — otherwise a number
+ * quietly incrementing in a row you are not staring at is invisible. Keyed on the count in
+ * React, so it fires on change and not on every poll.
+ */
+.launch__res--bumped {
+  animation: tally-bump 420ms ease;
+}
+
+@keyframes tally-bump {
+  35% {
+    transform: scale(1.16);
+  }
+}
+
+/* A run that has just arrived, so the list visibly grows rather than silently redrawing. */
+.run--landed {
+  animation: run-in 260ms ease backwards;
+}
+
+@keyframes run-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/*
+ * Waiting for the first test to report is the longest, quietest stretch of a launch — Gradle
+ * has to build before anything happens — so it gets its own placeholder rather than an empty
+ * list that looks broken.
+ */
+.launch__waiting {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.launch__waiting-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+  position: relative;
+}
+
+.launch__waiting-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  width: 35%;
+  border-radius: inherit;
+  background: var(--accent-dim);
+  animation: launch-crawl 1.9s ease-in-out infinite;
+}
+
+@keyframes launch-crawl {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(286%);
+  }
+}
+
+/*
+ * Nothing above carries information that is not also written in words — "running", the tally,
+ * the run rows themselves — so switching all of it off costs a reader nothing.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .launch--live::before,
+  .launch__live-dot,
+  .launch__res--bumped,
+  .run--landed,
+  .launch__waiting-bar::after {
+    animation: none;
+  }
+
+  .launch--live::before {
+    background: var(--accent-dim);
+    background-size: 100% 100%;
+  }
+}
+
+/*
+ * The suite's own output, shown only when a launch produced no runs at all. Bounded and
+ * scrollable in both directions: a Gradle stack trace is long and its lines are wide, and
+ * neither is allowed to stretch the page around it.
+ */
+.launch__output {
+  margin: 0;
+  padding: 12px 18px;
+  max-height: 320px;
+  overflow: auto;
+  font: 400 11.5px/1.55 var(--mono);
+  color: var(--muted);
+  white-space: pre;
 }
 
 /* --- run rows ------------------------------------------------------------- */
@@ -2202,4 +2393,77 @@ a.digest__value:hover {
 .toast__detail {
   font-size: 11px;
   color: var(--muted);
+}
+
+/* --- settings ------------------------------------------------------------ */
+
+/* Narrower than the report pages on purpose: this is a short form read once, not a
+   table scanned. The measure is the same 62ch the hints already use. */
+.settings {
+  max-width: 62ch;
+}
+
+.settings__field {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+.settings__field + .settings__field {
+  margin-top: 14px;
+}
+
+.settings__field .hint {
+  margin-top: 6px;
+}
+
+/* The select and the slug are one control in two halves — pick from the shortlist, or
+   type anything — so they are stacked tight rather than spaced as separate fields. */
+.settings__select,
+.settings__slug {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 9px;
+  transition: border-color 120ms ease;
+}
+
+.settings__select {
+  margin-top: 12px;
+}
+
+.settings__slug {
+  margin-top: 6px;
+  font-family: var(--mono);
+}
+
+.settings__select:hover:not(:focus),
+.settings__slug:hover:not(:focus) {
+  border-color: #d2d8e3;
+}
+
+.settings__select:focus,
+.settings__slug:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.settings__note {
+  margin-top: 8px;
+}
+
+.settings__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.settings__actions .status {
+  padding: 0;
 }

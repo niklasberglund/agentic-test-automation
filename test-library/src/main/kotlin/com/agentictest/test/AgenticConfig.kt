@@ -14,6 +14,15 @@ data class AgenticConfig(
     val appiumUrl: String,
     val testsDir: String,
     val appCapabilities: Map<String, String>,
+    /**
+     * The invocation this suite belongs to, set by whoever started it — today the backend, when
+     * the suite is spawned from the web UI. **Env only, with no properties key**: a launch id is
+     * never authored, and a stale one committed to a properties file would attach a run to
+     * somebody else's launch.
+     *
+     * Null when the suite was started by hand, which is the ad-hoc path and is permanent.
+     */
+    val launchId: String? = null,
 ) {
     companion object {
         fun load(): AgenticConfig {
@@ -33,6 +42,7 @@ data class AgenticConfig(
                 appCapabilities = props.stringPropertyNames()
                     .filter { it.startsWith("cap.") }
                     .associate { it.removePrefix("cap.") to props.getProperty(it) },
+                launchId = System.getenv("AGENTIC_LAUNCH_ID")?.takeIf { it.isNotBlank() },
             )
         }
     }

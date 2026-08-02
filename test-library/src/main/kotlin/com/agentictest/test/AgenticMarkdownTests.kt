@@ -20,7 +20,10 @@ import kotlin.streams.asSequence
  * every `*.test.md` under the configured tests directory and emits one JUnit [DynamicTest] per file,
  * so CI gets native per-test reporting while authors touch only Markdown.
  *
- * Tests execute here — JUnit 5 + Appium on this machine — never via the web app or backend.
+ * Tests execute here — JUnit 5 + Appium on this machine. The backend's only run-time role is
+ * serving the plan. It can *start* this process (`POST /api/launches` spawns the Gradle task, and
+ * the launch id arrives as `AGENTIC_LAUNCH_ID`), but nothing about the run happens over there: the
+ * Markdown, the tools, the driver and the assertions are all on this classpath, which is the point.
  *
  * Tag selection: JUnit dynamic tests cannot carry native `@Tag`s, so pass a comma-separated include
  * filter via `-Dagentic.tags=smoke` (or `AGENTIC_TAGS`) to run only matching files.

@@ -6,21 +6,13 @@ import {
   useEndDeviceSession,
   useStartDeviceSession,
 } from "../api/hooks";
+import { Spinner } from "./Spinner";
 import type { DeviceSession, ScrollCaptureResult } from "../api/types";
 
 const DEFAULT_APPIUM_URL = "http://127.0.0.1:4723";
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Sits inside the button that is waiting, so the thing you clicked is the thing that
- * shows progress. `aria-hidden` because the button's own label already changes to say
- * what is happening — a screen reader would otherwise announce an unlabelled graphic.
- */
-function Spinner() {
-  return <span className="spinner" aria-hidden="true" />;
 }
 
 /**

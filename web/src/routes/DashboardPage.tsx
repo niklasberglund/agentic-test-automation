@@ -97,10 +97,11 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <Pending title="Not a launch verdict" needs={["launchId", "durationMs"]} inline>
-        The suite does not report which invocation a run belonged to, so there is no “#42 · 5
-        passed, 3 failed in 2m 54s” to show — only the latest result of each test, which
-        differs whenever a single test was run on its own.
+      <Pending title="Not a launch verdict" needs={["durationMs"]} inline>
+        This is the latest result of each test, which is not the same as the latest launch: a
+        test run on its own still counts here. Launches themselves are on{" "}
+        <Link to="/launches">Launches</Link>, and there is no “in 2m 54s” on either — nothing
+        reports how long a run took.
       </Pending>
 
       <div className="cols cols--3" style={{ marginTop: 14 }}>

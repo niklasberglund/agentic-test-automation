@@ -63,14 +63,14 @@ class PlannerServiceTest {
     fun `second resolve is a cache hit with zero further LLM calls`() {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
 
         val first = rig.planner.resolve(request(appName, versionLabel))
         val second = rig.planner.resolve(request(appName, versionLabel))
 
         assertFalse(first.fromCache)
         assertTrue(second.fromCache)
-        assertEquals(1, rig.fakeClaude.callCount, "cache hit must not call the model again")
+        assertEquals(1, rig.fakePlanner.callCount, "cache hit must not call the model again")
         assertEquals(first.planId, second.planId)
         // Locators for referenced elements travel alongside the plan.
         assertTrue(second.resolvedElements.any { it.ref == "login.login_button" })
@@ -81,10 +81,10 @@ class PlannerServiceTest {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
         val bogus = listOf(PlanStep("s1", "tap ghost", Action.TAP, targetElementRef = "login.does_not_exist"))
-        rig.fakeClaude.enqueue(bogus, bogus) // both attempts invalid
+        rig.fakePlanner.enqueue(bogus, bogus) // both attempts invalid
 
         assertThrows<UngroundableStepException> { rig.planner.resolve(request(appName, versionLabel)) }
-        assertEquals(2, rig.fakeClaude.callCount, "validation failure must trigger exactly one retry")
+        assertEquals(2, rig.fakePlanner.callCount, "validation failure must trigger exactly one retry")
     }
 
     @Test
@@ -92,11 +92,11 @@ class PlannerServiceTest {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
         val bogus = listOf(PlanStep("s1", "tap ghost", Action.TAP, targetElementRef = "login.does_not_exist"))
-        rig.fakeClaude.enqueue(bogus, validSteps())
+        rig.fakePlanner.enqueue(bogus, validSteps())
 
         val result = rig.planner.resolve(request(appName, versionLabel))
         assertFalse(result.fromCache)
-        assertEquals(2, rig.fakeClaude.callCount)
+        assertEquals(2, rig.fakePlanner.callCount)
     }
 
     /**
@@ -109,7 +109,7 @@ class PlannerServiceTest {
     fun `curating an element the plan does not reference leaves the plan untouched`() {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         val first = rig.planner.resolve(request(appName, versionLabel))
 
         // A screen the login plan never mentions, then an element on it ignored.
@@ -132,7 +132,7 @@ class PlannerServiceTest {
         val second = rig.planner.resolve(request(appName, versionLabel))
         assertTrue(second.fromCache)
         assertEquals(first.planId, second.planId)
-        assertEquals(1, rig.fakeClaude.callCount, "unrelated curation must not re-plan")
+        assertEquals(1, rig.fakePlanner.callCount, "unrelated curation must not re-plan")
     }
 
     /**
@@ -143,18 +143,18 @@ class PlannerServiceTest {
     fun `a referenced element changing meaning supersedes the plan and re-plans`() {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         val first = rig.planner.resolve(request(appName, versionLabel))
 
         val loginButton = rig.repo.listElements(loginViewId(rig, appName, versionLabel)).first { it.slug == "login_button" }
         rig.repo.updateElement(loginButton.id, UpdateElementRequest(description = "signs you up for a new account"))
 
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         val replanned = rig.planner.resolve(request(appName, versionLabel))
 
         assertFalse(replanned.fromCache)
         assertNotEquals(first.planId, replanned.planId)
-        assertEquals(2, rig.fakeClaude.callCount)
+        assertEquals(2, rig.fakePlanner.callCount)
 
         val plans = rig.planner.listPlans("user-can-log-in").sortedBy { it.generation }
         assertEquals(2, plans.size)
@@ -165,7 +165,7 @@ class PlannerServiceTest {
 
         // The regenerated plan is itself stable — a re-plan happens once, not every run.
         assertTrue(rig.planner.resolve(request(appName, versionLabel)).fromCache)
-        assertEquals(2, rig.fakeClaude.callCount)
+        assertEquals(2, rig.fakePlanner.callCount)
     }
 
     /**
@@ -176,14 +176,14 @@ class PlannerServiceTest {
     fun `ignoring a referenced element re-plans`() {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         val first = rig.planner.resolve(request(appName, versionLabel))
 
         val loginButton = rig.repo.listElements(loginViewId(rig, appName, versionLabel)).first { it.slug == "login_button" }
         rig.repo.updateElement(loginButton.id, UpdateElementRequest(status = ElementStatus.ARCHIVED))
 
         // Only the username field survives, so that is all the new plan can target.
-        rig.fakeClaude.enqueue(listOf(validSteps().first()))
+        rig.fakePlanner.enqueue(listOf(validSteps().first()))
         val replanned = rig.planner.resolve(request(appName, versionLabel))
 
         assertFalse(replanned.fromCache)
@@ -200,16 +200,16 @@ class PlannerServiceTest {
     fun `a plan predating dependency tracking re-plans once, then is stable`() {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         val first = rig.planner.resolve(request(appName, versionLabel))
 
         // Exactly what the migration leaves behind on an already-stored plan.
         rig.blankDependencyFingerprint(first.planId)
 
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         assertFalse(rig.planner.resolve(request(appName, versionLabel)).fromCache)
         assertTrue(rig.planner.resolve(request(appName, versionLabel)).fromCache)
-        assertEquals(2, rig.fakeClaude.callCount, "the backfilled plan re-plans once, not on every run")
+        assertEquals(2, rig.fakePlanner.callCount, "the backfilled plan re-plans once, not on every run")
     }
 
     /** Manual invalidation still forces a fresh plan — the hook a confirmation flow would use. */
@@ -217,11 +217,11 @@ class PlannerServiceTest {
     fun `invalidating a plan makes the next resolve generate afresh`() {
         val rig = TestRig()
         val (appName, versionLabel) = seed(rig)
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         val first = rig.planner.resolve(request(appName, versionLabel))
 
         rig.planner.invalidatePlan(first.planId)
-        rig.fakeClaude.enqueue(validSteps())
+        rig.fakePlanner.enqueue(validSteps())
         val replanned = rig.planner.resolve(request(appName, versionLabel))
 
         assertFalse(replanned.fromCache)

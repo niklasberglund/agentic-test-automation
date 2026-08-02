@@ -8,7 +8,7 @@ package com.agentictest.backend.planner
  */
 const val PROMPT_VERSION: String = "p1"
 
-/** The three prompt pieces handed to a [ClaudeClient]; the first two form the cached prefix. */
+/** The three prompt pieces handed to a [PlannerModelClient]; the first two form the cached prefix. */
 data class PlanPromptContext(
     val systemInstructions: String,
     val repoContext: String,

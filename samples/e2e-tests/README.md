@@ -30,7 +30,7 @@ plain build never tries to run it.
    `src/test/resources/agentic-test.properties` points at. The React Native build
    (`…mydemoapp.rn`) is a different app with different resource ids; if you use it
    instead, change both capabilities and re-capture.
-5. **`ANTHROPIC_API_KEY`** exported for the backend process. Planning and element naming
+5. **`OPENROUTER_API_KEY`** exported for the backend process. Planning and element naming
    both need it; without it `/api/plans/resolve` cannot generate a plan.
 
 ## Setup, once
@@ -38,7 +38,7 @@ plain build never tries to run it.
 ### 1. Start the backend
 
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
+export OPENROUTER_API_KEY=sk-or-v1-...
 ./gradlew :backend:run
 ```
 
@@ -104,6 +104,13 @@ Select a subset by tag (`login.test.md` is tagged `smoke, auth`):
 
 JUnit dynamic tests cannot carry native `@Tag`s, hence the system property (or `AGENTIC_TAGS`)
 rather than `includeTags`.
+
+Or press **Run tests** on `/launches` in the web UI, which runs the same command on the
+backend's machine and groups the runs it produces under a launch — the tag box is the same
+`-Dagentic.tags`. The suite behaves identically either way; started from the UI it also
+receives `AGENTIC_LAUNCH_ID`, which is the only difference. See AGENTS.md, "Running the suite
+from the UI", for the guards (one suite at a time, and not while a capture session is open —
+they share the device).
 
 ## Domain tools
 

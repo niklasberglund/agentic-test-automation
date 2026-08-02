@@ -4,6 +4,7 @@ import { AnalyticsPage } from "./routes/AnalyticsPage";
 import { DashboardPage } from "./routes/DashboardPage";
 import { LaunchesPage } from "./routes/LaunchesPage";
 import { RunDetailPage } from "./routes/RunDetailPage";
+import { SettingsPage } from "./routes/SettingsPage";
 import { TestCaseDetailPage } from "./routes/TestCaseDetailPage";
 import { TestCasesPage } from "./routes/TestCasesPage";
 import { ToolsPage } from "./routes/ToolsPage";
@@ -29,6 +30,9 @@ export function App() {
         <Route path="/repository" element={<ViewsPage />} />
         <Route path="/repository/views/:viewId" element={<ViewDetailPage />} />
         <Route path="/repository/tools" element={<ToolsPage />} />
+
+        {/* Not one of the five: this configures the backend rather than reporting on it. */}
+        <Route path="/settings" element={<SettingsPage />} />
 
         {/* The pre-B2 URLs. Views were linkable — a view detail page is the thing people
             paste to each other — so they redirect rather than 404. */}

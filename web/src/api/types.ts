@@ -84,7 +84,7 @@ export interface CreateDeviceSessionRequest {
 }
 
 /**
- * What one Claude call cost. The cache counts have Kotlin defaults of 0, so they are
+ * What one model call cost. The cache counts have Kotlin defaults of 0, so they are
  * absent from the JSON unless non-zero — default them at every use site.
  */
 export interface TokenUsage {
@@ -92,6 +92,12 @@ export interface TokenUsage {
   outputTokens: number;
   cacheReadTokens?: number;
   cacheCreationTokens?: number;
+  /**
+   * Which model spent them. Absent when nothing recorded it. Worth showing because the
+   * model is the operator's choice now: the same capture costs very different amounts on
+   * Opus and on Haiku, and the toast is the only place naming spend is ever seen.
+   */
+  model?: string | null;
 }
 
 export interface SnapshotResult {
@@ -100,7 +106,7 @@ export interface SnapshotResult {
   fingerprint: string;
   /**
    * Absent when the capture cost nothing — a re-capture that deduped (naming is skipped)
-   * or a backend running without `ANTHROPIC_API_KEY`. Absence is why the toast only
+   * or a backend running without `OPENROUTER_API_KEY`. Absence is why the toast only
    * appears for captures that actually spent tokens.
    */
   tokenUsage?: TokenUsage | null;
@@ -238,6 +244,48 @@ export interface RunSummary {
   createdAt: number;
   stepCount: number;
   failedStepId?: string | null;
+  /**
+   * The invocation of the suite this run belonged to, or absent for a run started by hand.
+   * That ad-hoc bucket is permanent — an IDE run has no launch and never will.
+   */
+  launchId?: string | null;
+}
+
+/**
+ * What the suite *process* is doing, which is a different question from whether the tests
+ * passed. `EXITED` with a zero code and no runs is a real outcome — usually a tag selection
+ * that matched nothing — and has to read as one rather than as a launch still starting up.
+ */
+export type LaunchState = "RUNNING" | "EXITED" | "FAILED_TO_START" | "UNKNOWN";
+
+/**
+ * One invocation of the suite. `passed`/`failed` are a running tally counted from the runs
+ * reported so far, not a stored verdict — `state` is what says whether they are final.
+ */
+export interface LaunchSummary {
+  id: string;
+  appVersionId: string;
+  sequence: number;
+  startedAt: number;
+  /** The command line, free text. */
+  trigger?: string | null;
+  tagSelection?: string | null;
+  finishedAt?: number | null;
+  exitCode?: number | null;
+  failure?: string | null;
+  state: LaunchState;
+  passed: number;
+  failed: number;
+}
+
+export interface LaunchDetail {
+  launch: LaunchSummary;
+  runs: RunSummary[];
+  /**
+   * The last few hundred lines the suite printed. The only account of a launch that ended
+   * without reporting a single run — kept only for the launch currently in flight.
+   */
+  outputTail?: string[];
 }
 
 /**
@@ -276,4 +324,23 @@ export interface RunDetail extends RunSummary {
   model: string;
   generation: number;
   steps: RunStep[];
+}
+
+/**
+ * One entry of the curated model list the settings dropdowns are drawn from.
+ *
+ * `vision` gates the naming dropdown only: element naming is driven by the screenshot, so a
+ * text-only model there would quietly name elements from the hierarchy alone. The planner
+ * never sends an image and can use anything.
+ */
+export interface ModelOption {
+  slug: string;
+  label: string;
+  vision: boolean;
+}
+
+/** The two model choices, global to the backend. OpenRouter slugs. */
+export interface ModelSettings {
+  plannerModel: string;
+  namingModel: string;
 }

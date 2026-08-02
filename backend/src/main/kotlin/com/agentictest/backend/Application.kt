@@ -3,16 +3,24 @@ package com.agentictest.backend
 import com.agentictest.backend.api.blobRoutes
 import com.agentictest.backend.api.deviceSessionRoutes
 import com.agentictest.backend.api.planRoutes
+import com.agentictest.backend.api.launchRoutes
 import com.agentictest.backend.api.repoRoutes
 import com.agentictest.backend.api.snapshotRoutes
 import com.agentictest.backend.db.AppDatabase
 import com.agentictest.backend.device.DeviceSessionException
 import com.agentictest.backend.device.DeviceSessionService
+import com.agentictest.backend.api.settingsRoutes
+import com.agentictest.backend.llm.LlmProviderException
+import com.agentictest.backend.llm.ModelSettingsService
 import com.agentictest.backend.naming.SnapshotIngestor
 import com.agentictest.backend.naming.buildElementNamer
 import com.agentictest.backend.repo.BlobStore
 import com.agentictest.backend.repo.NotFoundException
 import com.agentictest.backend.repo.RepositoryService
+import com.agentictest.backend.run.ConflictException
+import com.agentictest.backend.run.LaunchService
+import com.agentictest.backend.run.SuiteConfigException
+import com.agentictest.backend.run.SuiteLauncher
 import com.agentictest.model.ApiError
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -40,20 +48,32 @@ class ServerServices(
     val repo: RepositoryService,
     val blobStore: BlobStore,
     val planner: com.agentictest.backend.planner.PlannerService,
+    val modelSettings: ModelSettingsService,
     val ingestor: SnapshotIngestor = SnapshotIngestor(repo),
     val deviceSessions: DeviceSessionService = DeviceSessionService(repo, blobStore, ingestor),
+    val suiteLauncher: SuiteLauncher = SuiteLauncher(),
+    val launches: LaunchService = LaunchService(planner.db, repo, planner, suiteLauncher),
 )
 
 fun buildServices(dataDir: Path, database: AppDatabase): ServerServices {
     val repo = RepositoryService(database.database)
     val blobStore = BlobStore(dataDir.resolve("blobs"))
+    // Built before either client, and shared by both: it is the thing that makes the model a
+    // runtime choice rather than a constructor argument.
+    val modelSettings = ModelSettingsService(database.database)
     val planner = com.agentictest.backend.planner.PlannerService(
         repo = repo,
-        claudeClient = com.agentictest.backend.planner.buildClaudeClient(),
+        plannerClient = com.agentictest.backend.planner.buildPlannerClient(modelSettings),
         json = appJson,
         db = database.database,
     )
-    return ServerServices(repo, blobStore, planner, SnapshotIngestor(repo, buildElementNamer()))
+    return ServerServices(
+        repo,
+        blobStore,
+        planner,
+        modelSettings,
+        SnapshotIngestor(repo, buildElementNamer(modelSettings)),
+    )
 }
 
 fun main() {
@@ -62,8 +82,17 @@ fun main() {
     val database = AppDatabase.sqliteFile(dataDir.resolve("agentic.db").toString())
     val services = buildServices(dataDir, database)
     val port = (System.getenv("PORT") ?: "8080").toInt()
-    // Live Appium sessions hold a real device; leaking one on Ctrl-C leaves it unusable.
-    Runtime.getRuntime().addShutdownHook(Thread { services.deviceSessions.closeAllBlocking() })
+    // A launch left open by a previous process can never finish, because whatever would have
+    // noticed is gone. Close them before serving, so "running" keeps meaning what it says.
+    services.launches.closeOrphans()
+    // Live Appium sessions hold a real device; leaking one on Ctrl-C leaves it unusable. A
+    // suite subprocess is the same bargain: what this process started, this process stops.
+    Runtime.getRuntime().addShutdownHook(
+        Thread {
+            services.suiteLauncher.stopAll()
+            services.deviceSessions.closeAllBlocking()
+        },
+    )
     embeddedServer(Netty, port = port) { module(services) }.start(wait = true)
 }
 
@@ -88,6 +117,21 @@ fun Application.module(services: ServerServices) {
         exception<DeviceSessionException> { call, cause ->
             call.respond(HttpStatusCode.BadGateway, ApiError("device_session_error", cause.message))
         }
+        // Same shape, different dependency: the request was well-formed and the model provider
+        // refused it. `cause.message` carries what the provider itself said — see
+        // `withProviderDetail`, which exists because "400: Provider returned error" is not an
+        // answer anyone can act on.
+        exception<LlmProviderException> { call, cause ->
+            call.respond(HttpStatusCode.BadGateway, ApiError("llm_provider_error", cause.message))
+        }
+        // The device and the suite are each single-occupancy, and a second claim on one is the
+        // operator's to resolve — not an error in the request they made.
+        exception<ConflictException> { call, cause ->
+            call.respond(HttpStatusCode.Conflict, ApiError("conflict", cause.message))
+        }
+        exception<SuiteConfigException> { call, cause ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("suite_config_error", cause.message))
+        }
         exception<BadRequestException> { call, cause ->
             call.respond(HttpStatusCode.BadRequest, ApiError("bad_request", cause.message))
         }
@@ -100,6 +144,8 @@ fun Application.module(services: ServerServices) {
         snapshotRoutes(services.ingestor, services.blobStore, appJson)
         blobRoutes(services.blobStore)
         planRoutes(services.planner, appJson)
-        deviceSessionRoutes(services.deviceSessions)
+        deviceSessionRoutes(services.deviceSessions) { services.suiteLauncher.runningLaunchId() }
+        settingsRoutes(services.modelSettings)
+        launchRoutes(services.launches, services.deviceSessions)
     }
 }

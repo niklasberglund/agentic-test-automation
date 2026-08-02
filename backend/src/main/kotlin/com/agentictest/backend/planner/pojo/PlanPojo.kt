@@ -11,7 +11,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyDescription
  * [JsonPropertyDescription] text below *is* the DSL spec as expressed to Claude.
  *
  * The canonical types live in `:core-model` ([com.agentictest.model.Plan]); the backend maps
- * POJO -> DTO in [com.agentictest.backend.planner.AnthropicClaudeClient]. Kept separate so
+ * POJO -> DTO in [com.agentictest.backend.planner.OpenRouterPlannerClient]. Kept separate so
  * `:core-model` stays free of Jackson and the wire contract is not driven by prompt wording.
  *
  * Fields are nullable `var`s with a no-arg constructor because Jackson instantiates and
@@ -73,7 +73,7 @@ class PlanStepPojo {
 
     // A list of name/value pairs rather than a map: an open-ended object becomes an
     // `additionalProperties` schema, which the SDK's structured-output validator will not accept.
-    // Mapped to `PlanStep.toolArgs` in AnthropicClaudeClient.
+    // Mapped to `PlanStep.toolArgs` in OpenRouterPlannerClient.
     var toolArgs: List<ToolArgPojo>? = null
 }
 

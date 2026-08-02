@@ -121,6 +121,9 @@ function breakdown(usage: TokenUsage): string {
   const parts = [`${formatTokens(usage.inputTokens)} in`, `${formatTokens(usage.outputTokens)} out`];
   const cached = (usage.cacheReadTokens ?? 0) + (usage.cacheCreationTokens ?? 0);
   if (cached > 0) parts.push(`${formatTokens(cached)} cached`);
+  // Last, and only when the backend recorded it: a token count means something different on
+  // each model, and which one ran is now a setting the operator may have changed this morning.
+  if (usage.model) parts.push(usage.model);
   return parts.join(" · ");
 }
 

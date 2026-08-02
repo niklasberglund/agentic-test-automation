@@ -7,7 +7,7 @@ exposed = "0.61.0"
 flyway = "13.0.0"
 hikari = "7.1.0"
 sqlite = "3.53.2.1"
-anthropic = "2.52.0"
+openai = "4.49.0"
 jackson = "2.19.4"
 appium = "10.1.1"
 commonmark = "0.29.0"
@@ -40,7 +40,7 @@ flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 hikari = { module = "com.zaxxer:HikariCP", version.ref = "hikari" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite" }
 
-anthropic-java = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
+openai-java = { module = "com.openai:openai-java", version.ref = "openai" }
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson" }
 
 appium-java-client = { module = "io.appium:java-client", version.ref = "appium" }

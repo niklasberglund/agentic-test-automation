@@ -34,13 +34,30 @@ Note what is *derivable* from that and therefore needs nothing: a test's pass ra
 over its own run history, when it started failing, its latest failing step, and the whole
 run storyboard. Those pages are live in the UI today.
 
-Note also what is **logged but not stored**: `AnthropicClaudeClient.kt:44` reads
+Note also what is **logged but not stored**: `OpenRouterPlannerClient.kt:44` reads
 `usage()` off every planner call and writes it to the log. Nothing persists it, so token
 spend is unreportable even though it is measured.
 
 ---
 
-## 1. The Launch entity
+## 1. The Launch entity — **landed**
+
+Shipped as `V7__launches.sql` (V6 went to model settings first), `LaunchService`,
+`launchRoutes` and `web/src/api/launches.ts`. Three deltas from what is written below:
+
+- **The backend opens the launch, not the suite.** `POST /api/launches` *spawns* the suite
+  (`SuiteLauncher`), because the launch exists to be started from the web UI — the timing rule
+  is unchanged, the row still precedes the first test. A suite started by hand still reports
+  ad-hoc, permanently.
+- **Three process columns beyond the spec** — `finished_at`, `exit_code`, `failure`. The
+  paragraph below is right that a *verdict* must not be stored, and it is not: `passed`/`failed`
+  are still counted from the runs. These record something else, which only the spawner knows.
+  An empty run list cannot tell "the Gradle build failed" from "the tag matched nothing", and
+  once a button starts the suite, that is the difference the operator is looking at.
+- **`device_name` was not built.** Nothing knows it: the suite picks up whatever `adb` offers.
+
+Everything else — per-version `sequence` minted server-side, permanently nullable `launch_id`,
+free-text `trigger` — landed as written. See AGENTS.md, "Running the suite from the UI".
 
 **The unit B2 is organised around.** One `./gradlew :samples:e2e-tests:e2eTest` invocation
 groups the runs it produced, so a verdict ("5 passed, 3 failed, 2m 54s") has something to
@@ -214,12 +231,11 @@ on the Dashboard.
 
 Each step leaves the repo runnable and turns off exactly one set of skeletons.
 
-1. **§2 enriched run reports.** No new entity, no new route — one migration, nullable columns,
-   and the test library sending what it already knows. Turns on durations, tags and suite
-   grouping. Do this first: it is the cheapest, and it improves pages that are already live.
-2. **§1 the Launch entity.** The structural one. Migration + `LaunchService` + two routes +
-   the runner opening a launch at suite startup. Turns the ad-hoc bucket into real launch
-   history and the Dashboard's verdict card into what B2 designed.
+~~1. **§2 enriched run reports.**~~ Still outstanding, and now the cheapest thing left: one
+   migration, nullable columns, and the test library sending what it already knows. Turns on
+   durations and suite grouping — the two fields the remaining `<Pending>` panels name.
+~~2. **§1 the Launch entity.** — **done**, ahead of §2, because the UI trigger needed
+   somewhere to report into. See the note at the top of §1 for what changed.~~
 3. **§3 planning spend.** Threads `TokenUsage` through `ResolveResponse` → runner →
    `ReportRunRequest`. Turns on every token and cache-rate figure.
 4. **§4 re-plan provenance** and **§5 element health**. Both are read-only additions serving

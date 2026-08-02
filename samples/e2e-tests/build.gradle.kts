@@ -10,7 +10,7 @@ dependencies {
 // end-to-end run is worst at catching (a wrong parse still returns a plausible string).
 //
 // The Markdown suite is excluded from it because it needs a real phone, a running backend and
-// an ANTHROPIC_API_KEY. It lives in `e2eTest` and is not part of `./gradlew build`.
+// an OPENROUTER_API_KEY. It lives in `e2eTest` and is not part of `./gradlew build`.
 tasks.named<Test>("test") {
     filter {
         excludeTestsMatching("com.agentictest.samples.E2eTests")

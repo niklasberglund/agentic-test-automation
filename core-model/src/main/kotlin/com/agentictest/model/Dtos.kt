@@ -118,7 +118,7 @@ data class SnapshotManifest(
 )
 
 /**
- * What one Claude call cost, in tokens. Reported back to whoever triggered the action so
+ * What one model call cost, in tokens. Reported back to whoever triggered the action so
  * the spend is visible where it is incurred rather than only in the server log — the web
  * UI raises a toast from it.
  *
@@ -131,6 +131,15 @@ data class TokenUsage(
     val outputTokens: Long,
     val cacheReadTokens: Long = 0,
     val cacheCreationTokens: Long = 0,
+    /**
+     * Which model spent them. Null when nothing recorded it — a summed usage whose parts
+     * disagree, or a caller predating the field.
+     *
+     * It is here because the model became the operator's choice: "this capture cost 4.2k
+     * tokens" answers nothing once the same action can cost that on one model and a tenth
+     * of it on another, and the toast is the only place naming spend is ever seen.
+     */
+    val model: String? = null,
 ) {
     /**
      * Summing matters where one operator action makes several calls — a scrolling capture
@@ -142,6 +151,11 @@ data class TokenUsage(
         outputTokens = outputTokens + other.outputTokens,
         cacheReadTokens = cacheReadTokens + other.cacheReadTokens,
         cacheCreationTokens = cacheCreationTokens + other.cacheCreationTokens,
+        // Two calls on different models sum to a number no single model spent, so the sum
+        // names none of them. In practice they always agree — one operator action reads the
+        // setting once — and dropping the name in the rare case beats attributing the total
+        // to whichever half happened to be first.
+        model = model.takeIf { it == other.model },
     )
 }
 
@@ -307,6 +321,28 @@ data class ToolCatalogEntryDto(
     val usedByTests: List<String> = emptyList(),
 )
 
+/**
+ * One entry of the curated model list the UI's two dropdowns are drawn from.
+ *
+ * [vision] gates the naming dropdown: a naming call is a screenshot plus an element table, and a
+ * text-only model would name screens from the table alone — which is the outcome element naming
+ * exists to avoid. It says nothing about the planner, which never sends an image.
+ */
+@Serializable
+data class ModelOptionDto(
+    /** The OpenRouter slug, e.g. `anthropic/claude-sonnet-5`. This is what gets stored and sent. */
+    val slug: String,
+    val label: String,
+    val vision: Boolean,
+)
+
+/** The two model choices, global to the backend. Slugs, not catalog references — see ModelCatalog. */
+@Serializable
+data class ModelSettingsDto(
+    val plannerModel: String,
+    val namingModel: String,
+)
+
 @Serializable
 data class ResolveRequest(
     val testKey: String,
@@ -368,6 +404,11 @@ data class ReportRunRequest(
     val planId: String,
     val status: RunStatus,
     val stepResults: List<StepResultReport>,
+    /**
+     * Which invocation of the suite this run belonged to, from `AGENTIC_LAUNCH_ID`. Null when
+     * the suite was started by hand — that is the ad-hoc path, and it is permanent.
+     */
+    val launchId: String? = null,
 )
 
 @Serializable
@@ -399,6 +440,11 @@ data class ExecutionRunSummaryDto(
     val createdAt: Long,
     val stepCount: Int,
     val failedStepId: String? = null,
+    /**
+     * The invocation of the suite this run belonged to, or null for a run started by hand. The
+     * report reads it to tell a launch's runs from the ad-hoc ones rather than listing both.
+     */
+    val launchId: String? = null,
 )
 
 /**
@@ -443,6 +489,73 @@ data class ExecutionRunDetailDto(
     val model: String,
     val generation: Int,
     val steps: List<RunStepDto>,
+)
+
+/**
+ * What the *process* is doing, which is a different question from whether the tests passed.
+ *
+ * Derived from stored columns only, so it reads the same after a backend restart as it did
+ * before one. The tests' verdict is the runs, and lives in [LaunchSummaryDto.passed]/[failed].
+ */
+@Serializable
+enum class LaunchState {
+    /** Spawned and not yet exited. */
+    RUNNING,
+
+    /** Exited; `exitCode` says how. Zero with no runs means the selection matched no tests. */
+    EXITED,
+
+    /** Never got as far as a process — `failure` says why. */
+    FAILED_TO_START,
+
+    /**
+     * It started, and then the backend watching it stopped. Nothing recorded how it ended,
+     * because the thing that would have noticed was gone. Its runs are still its runs — this
+     * says the *process* is unaccounted for, not that they are.
+     */
+    UNKNOWN,
+}
+
+@Serializable
+data class StartLaunchRequest(
+    val appVersionId: String,
+    /** Comma-separated tag selection, passed to the suite as `-Dagentic.tags`. Blank runs all. */
+    val tags: String? = null,
+)
+
+/**
+ * One invocation of the suite. `passed`/`failed` count the runs reported **so far** — a launch
+ * being polled while it runs is the normal case, so these are a running tally rather than a
+ * final score, and [state] is what says which.
+ */
+@Serializable
+data class LaunchSummaryDto(
+    val id: String,
+    val appVersionId: String,
+    val sequence: Int,
+    val startedAt: Long,
+    val trigger: String? = null,
+    val tagSelection: String? = null,
+    val finishedAt: Long? = null,
+    val exitCode: Int? = null,
+    val failure: String? = null,
+    val state: LaunchState,
+    val passed: Int,
+    val failed: Int,
+)
+
+/**
+ * A launch with the runs it has produced.
+ *
+ * `outputTail` is the last few hundred lines the process printed. It is the only thing that can
+ * answer a launch that ended with no runs at all — a suite that died before reporting anything
+ * leaves no other trace — and it is a tail, not a stream: the UI polls this route.
+ */
+@Serializable
+data class LaunchDetailDto(
+    val launch: LaunchSummaryDto,
+    val runs: List<ExecutionRunSummaryDto>,
+    val outputTail: List<String> = emptyList(),
 )
 
 @Serializable

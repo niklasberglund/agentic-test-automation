@@ -34,9 +34,10 @@ import java.util.UUID
 
 class PlannerService(
     private val repo: RepositoryService,
-    private val claudeClient: ClaudeClient,
+    private val plannerClient: PlannerModelClient,
     private val json: Json,
-    private val db: Database,
+    /** Exposed so services that read runs alongside their own tables share one connection. */
+    val db: Database,
     val tools: ToolCatalog = ToolCatalog(db, json),
 ) {
 
@@ -75,7 +76,7 @@ class PlannerService(
         val repoViews = repo.activeRepo(version.id)
         val toolManifest = request.tools
         val cacheKey = PlanCacheKey.compute(
-            request.nlName, request.nlSteps, version.id, claudeClient.model,
+            request.nlName, request.nlSteps, version.id, plannerClient.model,
             promptVersion = PlanPromptBuilder.promptVersion(toolManifest.isNotEmpty()),
         )
 
@@ -112,6 +113,9 @@ class PlannerService(
                 it[planId] = request.planId
                 it[status] = request.status.name
                 it[createdAt] = System.currentTimeMillis()
+                // Null when the suite was started by hand. That is the ad-hoc path, and it is
+                // permanent — see `V7__launches.sql`.
+                it[launchId] = request.launchId
             }
             request.stepResults.forEach { sr ->
                 StepResults.insert {
@@ -139,9 +143,16 @@ class PlannerService(
     /**
      * Newest first. Three queries regardless of how many runs there are — the runs, their plans,
      * and the failed step of each — rather than one per row.
+     *
+     * [launchId] narrows to one invocation of the suite; the launch detail route reads it that
+     * way rather than filtering a full listing client-side, so the query count stays the same
+     * whether there is one launch or a thousand.
      */
-    fun listRuns(): List<ExecutionRunSummaryDto> = tx {
-        val runs = ExecutionRuns.selectAll().orderBy(ExecutionRuns.createdAt to SortOrder.DESC).toList()
+    fun listRuns(launchId: String? = null): List<ExecutionRunSummaryDto> = tx {
+        val runs = (
+            if (launchId == null) ExecutionRuns.selectAll()
+            else ExecutionRuns.selectAll().where { ExecutionRuns.launchId eq launchId }
+            ).orderBy(ExecutionRuns.createdAt to SortOrder.DESC).toList()
         if (runs.isEmpty()) return@tx emptyList()
 
         val runIds = runs.map { it[ExecutionRuns.id] }
@@ -165,6 +176,7 @@ class PlannerService(
                 createdAt = row[ExecutionRuns.createdAt],
                 stepCount = plan?.second?.steps?.size ?: 0,
                 failedStepId = failedStepIds[row[ExecutionRuns.id]],
+                launchId = row[ExecutionRuns.launchId],
             )
         }
     }
@@ -261,14 +273,14 @@ class PlannerService(
         val hasTools = tools.isNotEmpty()
 
         var ctx = PlanPromptBuilder.context(nlName, nlSteps, repoContext, extraFeedback, hasTools)
-        var steps = claudeClient.generateSteps(ctx)
+        var steps = plannerClient.generateSteps(ctx)
         var problems = PlanValidator.validate(steps, repoViews, tools)
         if (problems.isEmpty()) return steps
 
         // One retry with validation errors appended to the prompt.
         val feedback = (listOfNotNull(extraFeedback) + problems).joinToString("\n")
         ctx = PlanPromptBuilder.context(nlName, nlSteps, repoContext, feedback, hasTools)
-        steps = claudeClient.generateSteps(ctx)
+        steps = plannerClient.generateSteps(ctx)
         problems = PlanValidator.validate(steps, repoViews, tools)
         if (problems.isNotEmpty()) {
             throw UngroundableStepException("cannot ground step(s): " + problems.joinToString("; "))
@@ -341,7 +353,7 @@ class PlannerService(
             // It is not what validity is judged on; dependencyFingerprint is.
             it[repoFingerprint] = repo.repoFingerprint(appVersionId)
             it[dependencyFingerprint] = PlanDependencies.fingerprint(plan, repoViews, tools)
-            it[model] = claudeClient.model
+            it[model] = plannerClient.model
             it[promptVersion] = PlanPromptBuilder.promptVersion(tools.isNotEmpty())
             it[Plans.generation] = generation
             it[createdAt] = System.currentTimeMillis()

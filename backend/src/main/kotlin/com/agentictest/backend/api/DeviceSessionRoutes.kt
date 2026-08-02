@@ -15,13 +15,23 @@ import io.ktor.server.routing.post
 /**
  * The interactive counterpart to `crawl snapshot`: open a session, drive the app by hand,
  * and POST `/capture` for each screen worth keeping.
+ *
+ * [suiteRunning] is the other half of the launch guard. A running suite has its own Appium
+ * session on the same device, and a capture taken while it drives the app photographs whatever
+ * screen the test happened to be on — a view that looks captured and is wrong. The launch route
+ * refuses in the other direction for the same reason.
  */
-fun Route.deviceSessionRoutes(sessions: DeviceSessionService) {
+fun Route.deviceSessionRoutes(sessions: DeviceSessionService, suiteRunning: () -> String? = { null }) {
 
     get("/api/device-sessions") { call.respond(sessions.list()) }
 
     post("/api/device-sessions") {
         val req = call.receive<CreateDeviceSessionRequest>()
+        suiteRunning()?.let {
+            throw com.agentictest.backend.run.ConflictException(
+                "launch $it is running the suite on this device — wait for it or stop it first",
+            )
+        }
         call.respond(HttpStatusCode.Created, sessions.start(req))
     }
 

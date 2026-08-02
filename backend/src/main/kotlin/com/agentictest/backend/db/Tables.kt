@@ -95,7 +95,12 @@ object Plans : Table("plans") {
     val repoFingerprint = varchar("repo_fingerprint", 128)
     /** Digest over just the elements this plan references. What staleness is judged on. */
     val dependencyFingerprint = varchar("dependency_fingerprint", 128)
-    val model = varchar("model", 64)
+    /**
+     * The model that produced this plan. 128 rather than 64 since it became an OpenRouter slug:
+     * `google/gemini-3.1-pro-preview` is already half of 64. SQLite does not enforce VARCHAR
+     * length, so widening it needs no DDL — this bound is Exposed's, and it throws on write.
+     */
+    val model = varchar("model", 128)
     val promptVersion = varchar("prompt_version", 32)
     val generation = integer("generation")
     val createdAt = long("created_at")
@@ -107,6 +112,30 @@ object ExecutionRuns : Table("execution_runs") {
     val planId = varchar("plan_id", 64)
     val status = varchar("status", 16)
     val createdAt = long("created_at")
+    /**
+     * Which invocation of the suite this run belonged to, and **nullable permanently**: a suite
+     * run from a terminal or an IDE has no launch. See `V7__launches.sql`.
+     */
+    val launchId = varchar("launch_id", 64).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/**
+ * One invocation of the suite. No verdict column — that is derived from the runs, so the two
+ * cannot disagree. The last three are process facts, set only for a launch this backend spawned
+ * (`SuiteLauncher`); on an ad-hoc launch they stay null forever.
+ */
+object Launches : Table("launches") {
+    val id = varchar("id", 64)
+    val appVersionId = varchar("app_version_id", 64)
+    val sequence = integer("sequence")
+    val startedAt = long("started_at")
+    /** Free text: the command line, or the CI job. Deliberately unmodelled. */
+    val trigger = varchar("trigger", 256).nullable()
+    val tagSelection = varchar("tag_selection", 256).nullable()
+    val finishedAt = long("finished_at").nullable()
+    val exitCode = integer("exit_code").nullable()
+    val failure = varchar("failure", 2048).nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -123,6 +152,18 @@ object StepResults : Table("step_results") {
     /** What a CALL_TOOL step's tool reported. Null for every UI action. */
     val toolOutput = varchar("tool_output", 4096).nullable()
     override val primaryKey = PrimaryKey(id)
+}
+
+/**
+ * Operator preferences that outlive a restart. Two rows today, both model choices.
+ *
+ * Key/value rather than a column per setting: these are preferences, not domain entities, and
+ * the next one should not need a migration. See `V6__model_settings.sql`.
+ */
+object Settings : Table("settings") {
+    val key = varchar("key", 64)
+    val value = varchar("value", 256)
+    override val primaryKey = PrimaryKey(key)
 }
 
 /**

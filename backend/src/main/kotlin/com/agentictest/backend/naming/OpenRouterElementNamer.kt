@@ -1,19 +1,22 @@
 package com.agentictest.backend.naming
 
+import com.agentictest.backend.llm.ModelSettingsService
+import com.agentictest.backend.llm.OpenRouterClient
+import com.agentictest.backend.llm.requireStructuredOutput
+import com.agentictest.backend.llm.withProviderDetail
+import com.agentictest.backend.llm.withReasoning
 import com.agentictest.model.SnapshotElement
 import com.agentictest.model.SnapshotManifest
 import com.agentictest.model.TokenUsage
-import com.anthropic.client.okhttp.AnthropicOkHttpClient
-import com.anthropic.models.messages.Base64ImageSource
-import com.anthropic.models.messages.ContentBlockParam
-import com.anthropic.models.messages.ImageBlockParam
-import com.anthropic.models.messages.MessageCreateParams
-import com.anthropic.models.messages.TextBlockParam
-import com.anthropic.models.messages.ThinkingConfigAdaptive
+import com.openai.client.OpenAIClient
+import com.openai.models.chat.completions.ChatCompletionContentPart
+import com.openai.models.chat.completions.ChatCompletionContentPartImage
+import com.openai.models.chat.completions.ChatCompletionContentPartText
+import com.openai.models.chat.completions.ChatCompletionCreateParams
 import java.util.Base64
 
 /**
- * Names a captured screen with Claude, given the element table and the screenshot.
+ * Names a captured screen with a vision model, given the element table and the screenshot.
  *
  * The screenshot is what makes this worth an API call: the page source knows a node is a
  * clickable `TextView` at (48, 1290), and only the picture knows it is the "forgot your
@@ -22,11 +25,12 @@ import java.util.Base64
  *
  * Failure is never propagated — see [ElementNamer]. A capture that lands with `element_N`
  * names is a curation chore; a capture that doesn't land at all is a trip back to the
- * device.
+ * device. That contract is also what makes a text-only naming model merely disappointing
+ * rather than destructive, though the settings route refuses to store one.
  */
-class AnthropicElementNamer(
-    private val client: com.anthropic.client.AnthropicClient,
-    private val model: String = "claude-opus-5",
+class OpenRouterElementNamer(
+    private val client: OpenAIClient,
+    private val settings: ModelSettingsService,
     private val maxTokens: Long = 8000L,
 ) : ElementNamer {
 
@@ -44,39 +48,57 @@ class AnthropicElementNamer(
     }
 
     private fun requestNames(manifest: SnapshotManifest, screenshotPng: ByteArray?): Pair<ScreenNamesPojo, TokenUsage> {
+        // Read once: the operator can change the setting mid-flight, and a scrolling capture
+        // makes this call per frame. The model that gets reported has to be the one that ran.
+        val model = settings.namingModel
+
         val content = buildList {
             if (screenshotPng != null) {
+                // A data: URI, because the OpenAI-compatible shape has no inline-base64 image
+                // block of its own. The bytes are identical either way.
+                val dataUri = "data:image/png;base64," + Base64.getEncoder().encodeToString(screenshotPng)
                 add(
-                    ContentBlockParam.ofImage(
-                        ImageBlockParam.builder()
-                            .source(
-                                Base64ImageSource.builder()
-                                    .mediaType(Base64ImageSource.MediaType.IMAGE_PNG)
-                                    .data(Base64.getEncoder().encodeToString(screenshotPng))
+                    ChatCompletionContentPart.ofImageUrl(
+                        ChatCompletionContentPartImage.builder()
+                            .imageUrl(
+                                ChatCompletionContentPartImage.ImageUrl.builder()
+                                    .url(dataUri)
                                     .build(),
                             )
                             .build(),
                     ),
                 )
             }
-            add(ContentBlockParam.ofText(TextBlockParam.builder().text(userPrompt(manifest)).build()))
+            add(
+                ChatCompletionContentPart.ofText(
+                    ChatCompletionContentPartText.builder().text(userPrompt(manifest)).build(),
+                ),
+            )
         }
 
-        val params = MessageCreateParams.builder()
+        val params = ChatCompletionCreateParams.builder()
             .model(model)
-            .maxTokens(maxTokens)
-            .thinking(ThinkingConfigAdaptive.builder().build())
-            .system(SYSTEM_PROMPT)
-            .outputConfig(ScreenNamesPojo::class.java)
-            .addUserMessageOfBlockParams(content)
+            .maxCompletionTokens(maxTokens)
+            .withReasoning()
+            .requireStructuredOutput()
+            .addSystemMessage(SYSTEM_PROMPT)
+            .addUserMessageOfArrayOfContentParts(content)
+            .responseFormat(ScreenNamesPojo::class.java)
             .build()
 
-        val message = client.messages().create(params)
+        // Naming swallows its failures, so this detail lands in the warning above rather than in
+        // a response — which is exactly where someone wondering why a capture came back with
+        // `element_N` slugs will look.
+        val completion = withProviderDetail("element naming", model) {
+            client.chat().completions().create(params)
+        }
+        val rawUsage = completion.usage().orElseThrow { IllegalStateException("namer returned no usage") }
         val usage = TokenUsage(
-            inputTokens = message.usage().inputTokens(),
-            outputTokens = message.usage().outputTokens(),
-            cacheReadTokens = message.usage().cacheReadInputTokens().orElse(0L),
-            cacheCreationTokens = message.usage().cacheCreationInputTokens().orElse(0L),
+            inputTokens = rawUsage.promptTokens(),
+            outputTokens = rawUsage.completionTokens(),
+            cacheReadTokens = rawUsage.promptTokensDetails().flatMap { it.cachedTokens() }.orElse(0L),
+            cacheCreationTokens = rawUsage.promptTokensDetails().flatMap { it.cacheWriteTokens() }.orElse(0L),
+            model = model,
         )
         logger.info(
             "naming call: model={} elements={} inputTokens={} outputTokens={}",
@@ -86,11 +108,9 @@ class AnthropicElementNamer(
             usage.outputTokens,
         )
 
-        val names: ScreenNamesPojo = message.content().stream()
-            .flatMap { it.text().stream() }
-            .map { it.text() }
-            .findFirst()
-            .orElseThrow { IllegalStateException("namer returned no structured output") }
+        val names: ScreenNamesPojo = completion.choices()
+            .firstNotNullOfOrNull { it.message().content().orElse(null) }
+            ?: throw IllegalStateException("namer returned no structured output")
         return names to usage
     }
 
@@ -148,7 +168,7 @@ class AnthropicElementNamer(
 
     companion object {
         private const val MAX_SLUG_LENGTH = 40
-        private val logger = org.slf4j.LoggerFactory.getLogger(AnthropicElementNamer::class.java)
+        private val logger = org.slf4j.LoggerFactory.getLogger(OpenRouterElementNamer::class.java)
 
         private val SYSTEM_PROMPT = """
             You name the elements of a mobile app screen so that automated tests can refer to them.
@@ -173,11 +193,15 @@ class AnthropicElementNamer(
 
 /**
  * Builds the namer from the environment. Returns [ElementNamer.NOOP] — leaving captures
- * named `element_N` — when there is no `ANTHROPIC_API_KEY`, so the backend still runs for
+ * named `element_N` — when there is no `OPENROUTER_API_KEY`, so the backend still runs for
  * everything that isn't the planner. `ELEMENT_NAMING=false` opts out with a key present.
+ *
+ * The *model* is not decided here: it is read per call from [settings], so changing it in the UI
+ * takes effect on the next capture rather than the next restart. Only whether naming happens at
+ * all is a startup question.
  */
-fun buildElementNamer(): ElementNamer {
+fun buildElementNamer(settings: ModelSettingsService): ElementNamer {
     if (System.getenv("ELEMENT_NAMING") == "false") return ElementNamer.NOOP
-    if (System.getenv("ANTHROPIC_API_KEY").isNullOrBlank()) return ElementNamer.NOOP
-    return AnthropicElementNamer(AnthropicOkHttpClient.fromEnv())
+    val client = OpenRouterClient.buildOrNull() ?: return ElementNamer.NOOP
+    return OpenRouterElementNamer(client, settings)
 }

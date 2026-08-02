@@ -67,7 +67,7 @@ class ToolCatalogTest {
     fun `a resolve records the manifest it was given, with who calls it`() {
         val rig = TestRig()
         val (appName, versionLabel, versionId) = seed(rig)
-        rig.fakeClaude.enqueue(steps())
+        rig.fakePlanner.enqueue(steps())
 
         rig.planner.resolve(request(appName, versionLabel, listOf(dock)))
 
@@ -89,7 +89,7 @@ class ToolCatalogTest {
         val rig = TestRig()
         val (appName, versionLabel, versionId) = seed(rig)
         val unused = ToolDto("mower.blades", "raise or lower the cutting deck")
-        rig.fakeClaude.enqueue(steps())
+        rig.fakePlanner.enqueue(steps())
 
         rig.planner.resolve(request(appName, versionLabel, listOf(dock, unused)))
 
@@ -107,11 +107,11 @@ class ToolCatalogTest {
     fun `a run without the tool leaves its row in place`() {
         val rig = TestRig()
         val (appName, versionLabel, versionId) = seed(rig)
-        rig.fakeClaude.enqueue(steps())
+        rig.fakePlanner.enqueue(steps())
         rig.planner.resolve(request(appName, versionLabel, listOf(dock)))
 
         // Same suite, tools failed to load — or a subset of tests ran.
-        rig.fakeClaude.enqueue(steps())
+        rig.fakePlanner.enqueue(steps())
         runCatching { rig.planner.resolve(request(appName, versionLabel, emptyList())) }
 
         assertEquals(listOf("mower.dock"), rig.planner.tools.list(versionId).map { it.ref })
@@ -121,14 +121,14 @@ class ToolCatalogTest {
     fun `an unchanged manifest is a cache hit with no further LLM call`() {
         val rig = TestRig()
         val (appName, versionLabel, _) = seed(rig)
-        rig.fakeClaude.enqueue(steps())
+        rig.fakePlanner.enqueue(steps())
 
         val first = rig.planner.resolve(request(appName, versionLabel, listOf(dock)))
         val second = rig.planner.resolve(request(appName, versionLabel, listOf(dock)))
 
         assertFalse(first.fromCache)
         assertTrue(second.fromCache)
-        assertEquals(1, rig.fakeClaude.callCount)
+        assertEquals(1, rig.fakePlanner.callCount)
         assertEquals("mower.dock", second.plan.steps[1].toolRef)
     }
 
@@ -136,21 +136,21 @@ class ToolCatalogTest {
     fun `rewording a called tool re-plans, adding an unrelated tool does not`() {
         val rig = TestRig()
         val (appName, versionLabel, _) = seed(rig)
-        rig.fakeClaude.enqueue(steps())
+        rig.fakePlanner.enqueue(steps())
         rig.planner.resolve(request(appName, versionLabel, listOf(dock)))
 
         // A second tool the plan never calls: the manifest changed, the plan did not.
         val other = ToolDto("mower.start", "start mowing")
         assertTrue(rig.planner.resolve(request(appName, versionLabel, listOf(dock, other))).fromCache)
-        assertEquals(1, rig.fakeClaude.callCount, "an unrelated tool must not re-plan")
+        assertEquals(1, rig.fakePlanner.callCount, "an unrelated tool must not re-plan")
 
         // Rewording the tool this plan does call is drift.
-        rig.fakeClaude.enqueue(steps())
+        rig.fakePlanner.enqueue(steps())
         val replanned = rig.planner.resolve(
             request(appName, versionLabel, listOf(dock.copy(description = "park it in the shed"), other)),
         )
         assertFalse(replanned.fromCache)
-        assertEquals(2, rig.fakeClaude.callCount)
+        assertEquals(2, rig.fakePlanner.callCount)
     }
 
     /** A tool step's ref and arguments have to survive into the run read model, or the storyboard draws a blank frame. */
@@ -159,7 +159,7 @@ class ToolCatalogTest {
         val rig = TestRig()
         val (appName, versionLabel, _) = seed(rig)
         val withArg = ToolDto("mower.start", "start mowing the named zone", listOf(ToolParamDto("zone", "which zone")))
-        rig.fakeClaude.enqueue(
+        rig.fakePlanner.enqueue(
             listOf(
                 PlanStep(
                     "s1", "start mowing the front lawn", Action.CALL_TOOL,

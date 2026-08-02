@@ -54,10 +54,17 @@ class AgenticTestRunner(
         val executor = Executor(driver, LocatorResolver(driver), resolve.resolvedElements, tools)
         try {
             val results = executor.execute(resolve.plan)
-            planClient.reportRun(ReportRunRequest(resolve.planId, RunStatus.PASSED, results))
+            planClient.reportRun(
+                ReportRunRequest(resolve.planId, RunStatus.PASSED, results, config.launchId),
+            )
         } catch (e: StepExecutionException) {
             planClient.reportRun(
-                ReportRunRequest(resolve.planId, RunStatus.FAILED, withFailureCapture(e.partialResults, e.stepId)),
+                ReportRunRequest(
+                    resolve.planId,
+                    RunStatus.FAILED,
+                    withFailureCapture(e.partialResults, e.stepId),
+                    config.launchId,
+                ),
             )
             throw AssertionFailedError(
                 "step ${e.stepId} failed: ${e.message}\n" +
