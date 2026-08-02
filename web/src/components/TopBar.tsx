@@ -5,7 +5,7 @@ import { useAppVersionSelection } from "./VersionPicker";
  * The persistent top navigation.
  *
  * Five entries, and deliberately still five: Dashboard answers "is it OK right now",
- * Launches holds each execution, Test cases holds each test over time, Analytics
+ * Test runs holds each execution, Test cases holds each test over time, Analytics
  * answers "why", and Repository is the ground truth all of it is planned against.
  * Anything narrower than one of those (the tool catalog, for instance) lives in a
  * `.subnav` inside its section rather than widening this bar — a nav that grows an
@@ -13,7 +13,7 @@ import { useAppVersionSelection } from "./VersionPicker";
  */
 const SECTIONS: Array<{ to: string; label: string }> = [
   { to: "/dashboard", label: "Dashboard" },
-  { to: "/launches", label: "Launches" },
+  { to: "/launches", label: "Test runs" },
   { to: "/tests", label: "Test cases" },
   { to: "/analytics", label: "Analytics" },
   { to: "/repository", label: "Repository" },

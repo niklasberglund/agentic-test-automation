@@ -104,10 +104,10 @@ export function AnalyticsPage() {
         <div className="card">
           <h3 className="card__head">Where the tokens went</h3>
           <Pending
-            title="Token spend per launch"
+            title="Token spend per test run"
             needs={["planInputTokens", "planOutputTokens"]}
           >
-            There are launches to chart against now, but nothing to chart: both halves of B2's
+            There are test runs to chart against now, but nothing to chart: both halves of B2's
             figure — planning spend and capture-naming spend — are measured at the moment they
             are incurred and then dropped. Capture naming at least rides back to the UI as a
             toast; neither is persisted.

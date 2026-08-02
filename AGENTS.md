@@ -826,6 +826,12 @@ The organising unit is a *launch* (one invocation of the suite) and the five sec
 | `/analytics` | trends and why — results over time, worst tests, token spend, the re-plan log |
 | `/repository` | the ground truth: views, elements, captures, and `/repository/tools` |
 
+**`/launches` is labelled "Test runs" in the UI** — in the nav, its heading, the crumbs that
+lead back to it, and the 409s about the device. The entity, the table, the routes and every
+identifier are still `launch`: "launch" is what a suite invocation *is* to the backend, and
+"test runs" is what the person reading the report came to see. Renaming the route would break
+links people have pasted, which is the same reason the pre-B2 URLs still redirect.
+
 The repository lives *inside* the report rather than beside it, because a failing test and
 the screen it failed on are one investigation — the storyboard links into it and analytics
 sends you there when an element's locators decay. Its sub-pages are a `.subnav`, not top-level

@@ -60,7 +60,7 @@ class LaunchService(
             )
         }
         launcher.runningLaunchId()?.let {
-            throw ConflictException("launch $it is still running — stop it before starting another")
+            throw ConflictException("test run $it is still running — stop it before starting another")
         }
 
         val id = "launch_" + UUID.randomUUID().toString().replace("-", "").take(16)
@@ -142,7 +142,7 @@ class LaunchService(
         val closed = tx {
             Launches.update({ Launches.finishedAt.isNull() and Launches.failure.isNull() }) {
                 it[finishedAt] = System.currentTimeMillis()
-                it[failure] = "the backend stopped while this launch was running; its outcome is unknown"
+                it[failure] = "the backend stopped while this test run was running; its outcome is unknown"
             }
         }
         if (closed > 0) log.info("closed {} launch(es) left running by a previous process", closed)

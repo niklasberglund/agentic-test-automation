@@ -29,7 +29,7 @@ export function RunDetailPage() {
     return (
       <main className="page">
         <p className="status status--error">
-          Couldn't load this run. <Link to="/launches">Back to launches</Link>
+          Couldn't load this run. <Link to="/launches">Back to test runs</Link>
         </p>
       </main>
     );
@@ -43,7 +43,7 @@ export function RunDetailPage() {
   return (
     <main className="page">
       <div className="crumb">
-        <Link to="/launches">launches</Link> › ad-hoc ›{" "}
+        <Link to="/launches">test runs</Link> › ad-hoc ›{" "}
         <Link to={`/tests/${encodeURIComponent(data.testKey)}`}>{data.testKey}</Link>
       </div>
 

@@ -9,7 +9,10 @@ import { ago, displayName } from "../report/derive";
 import type { LaunchSummary, RunSummary } from "../api/types";
 
 /**
- * Launch history — an accordion whose rows expand to their runs — and the button that starts one.
+ * Test run history — an accordion whose rows expand to their runs — and the button that starts one.
+ *
+ * "Test run" is what the UI calls a **launch**, which is what the API and the DB call it; the
+ * entity is unchanged and the routes still say `/launches`.
  *
  * Two kinds of row live here, and the difference is real rather than transitional:
  *
@@ -39,7 +42,7 @@ export function LaunchesPage() {
   return (
     <main className="page">
       <div className="page__head">
-        <h1>Launches</h1>
+        <h1>Test runs</h1>
         <span className="meta">
           {all.length} run{all.length === 1 ? "" : "s"} recorded
         </span>
@@ -47,10 +50,10 @@ export function LaunchesPage() {
 
       <StartLaunch />
 
-      <Pending title="Missing launch columns" needs={["suiteName", "durationMs"]} inline>
-        A launch knows when it started, what it selected and how its runs went, but not how long
+      <Pending title="Missing test run columns" needs={["suiteName", "durationMs"]} inline>
+        A test run knows when it started, what it selected and how its runs went, but not how long
         any of them took or which suite they came from — so there is no duration column and no
-        suite grouping inside a launch.
+        suite grouping inside a test run.
       </Pending>
 
       {(runs.isLoading || launches.isLoading) && <p className="status">Loading…</p>}
@@ -135,7 +138,7 @@ function StartLaunch() {
 }
 
 /**
- * A 409 here is the operator's to resolve — "a device session is open", "a launch is running" —
+ * A 409 here is the operator's to resolve — "a device session is open", "a test run is running" —
  * and `RequestFailed` already carries the backend's own sentence, so print it as it came.
  */
 function message(error: unknown): string {

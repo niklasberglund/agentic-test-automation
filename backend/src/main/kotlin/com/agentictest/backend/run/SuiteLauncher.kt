@@ -85,7 +85,7 @@ class SuiteLauncher(
     ): String {
         synchronized(lock) {
             runningLaunchId()?.let {
-                throw ConflictException("launch $it is still running — stop it before starting another")
+                throw ConflictException("test run $it is still running — stop it before starting another")
             }
             val command = commandBuilder(
                 SuiteRequest(launchId, appName, appVersionLabel, tags, gradleTask),

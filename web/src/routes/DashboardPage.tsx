@@ -107,10 +107,10 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <Pending title="Not a launch verdict" needs={["durationMs"]} inline>
-        This is the latest result of each test, which is not the same as the latest launch: a
-        test run on its own still counts here. Launches themselves are on{" "}
-        <Link to="/launches">Launches</Link>, and there is no “in 2m 54s” on either — nothing
+      <Pending title="Not a test run verdict" needs={["durationMs"]} inline>
+        This is the latest result of each test, which is not the same as the latest test run: a
+        single test run on its own still counts here. Test runs themselves are on{" "}
+        <Link to="/launches">Test runs</Link>, and there is no “in 2m 54s” on either — nothing
         reports how long a run took.
       </Pending>
 
@@ -180,7 +180,7 @@ export function DashboardPage() {
           <DayChart buckets={buckets} height={90} />
           <p className="card__note">
             {buckets.length} day{buckets.length === 1 ? "" : "s"} with runs · {all.length} runs
-            total. Days are the axis because launches are not reported.
+            total. Days are the axis because test runs are not reported.
           </p>
         </div>
 

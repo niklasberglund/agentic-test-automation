@@ -29,7 +29,7 @@ fun Route.deviceSessionRoutes(sessions: DeviceSessionService, suiteRunning: () -
         val req = call.receive<CreateDeviceSessionRequest>()
         suiteRunning()?.let {
             throw com.agentictest.backend.run.ConflictException(
-                "launch $it is running the suite on this device — wait for it or stop it first",
+                "test run $it is running the suite on this device — wait for it or stop it first",
             )
         }
         call.respond(HttpStatusCode.Created, sessions.start(req))
