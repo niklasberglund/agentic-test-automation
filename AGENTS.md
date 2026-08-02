@@ -41,6 +41,19 @@ cd web && npm install && npm run build
 cd web && npm run dev
 ```
 
+`./run.sh` does both in one terminal (`--build` builds first, `--build-only` just
+builds). The ports are fixed rather than negotiated — the Vite proxy targets :8080 and
+everything here says to open :5173 — so it **kills whatever is already listening** on
+either port and starts fresh, waits for the API to answer before starting Vite, and
+passes `--strictPort` so Vite cannot hop to :5174 where nobody is looking. Ctrl-C stops
+both. `PORT` and `WEB_PORT` override.
+
+It also pins `DATA_DIR` to **the main checkout's** `backend/data`, found via `git rev-parse
+--git-common-dir`, and prints the path it settled on. `DATA_DIR` is resolved against the
+backend's working directory, so a git worktree otherwise gets its own empty `agentic.db` —
+and an operator who opens the UI to find their apps, views and runs missing has no way to
+tell that from a wipe. One repository, one dataset. An explicit `DATA_DIR` still wins.
+
 Open **http://localhost:5173** — `/` redirects to `/dashboard`. See
 [The web UI is a test report](#the-web-ui-is-a-test-report) for the five sections and
 what each of them can and cannot answer today.
