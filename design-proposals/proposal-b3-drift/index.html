@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B3 — Drift log</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 6px; flex-wrap: wrap; }
+.head h1 { font-size: 20px; }
+.head .meta { color: var(--muted); font-size: 12.5px; }
+.sub { color: var(--muted); font-size: 12.5px; margin-bottom: 18px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.kpi b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+         color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.kpi .v { font-size: 22px; font-weight: 700; }
+.kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.kpi .v .accent { color: var(--accent); } .kpi .v .warn { color: var(--warn); }
+
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 14px; flex-wrap: wrap; }
+.legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+
+.day { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+       margin: 20px 0 10px; }
+.day:first-of-type { margin-top: 0; }
+.day .mono { font-family: var(--mono); text-transform: none; letter-spacing: 0; }
+
+/* drift accordion — the spine (B2's launch accordion, re-purposed) */
+.launches { display: grid; gap: 10px; }
+.launch { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.launch__row { display: flex; align-items: center; gap: 16px; padding: 13px 18px; cursor: pointer; }
+.launch__row:hover { background: #f7f8fc; }
+.launch__row .caret { color: var(--muted); transition: transform .15s; font-size: 11px; width: 12px; }
+.launch.open .launch__row .caret { transform: rotate(90deg); }
+.ev-ic { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.ev-ic.replan { background: var(--accent); } .ev-ic.fallback { background: var(--warn); }
+.ev-ic.curation { background: #9aa5b8; } .ev-ic.capture { background: var(--ok); }
+.ev-ic.invalid { background: var(--bad); }
+.launch__id { font: 700 13.5px var(--mono); }
+.launch__meta { color: var(--muted); font-size: 12.5px; }
+.launch__meta b { color: var(--text); font-weight: 600; }
+.launch__stats { margin-left: auto; display: flex; gap: 18px; font-family: var(--mono);
+                 font-size: 12px; color: var(--muted); }
+.launch__stats b { color: var(--text); font-weight: 500; }
+.launch__body { display: none; border-top: 1px solid var(--line); background: #fafbfd;
+                padding: 12px 18px 14px 46px; }
+.launch.open .launch__body { display: block; }
+.diff { font-family: var(--mono); font-size: 12px; padding: 5px 0; color: var(--muted); }
+.diff b { color: var(--text); font-weight: 500; }
+.diff .old { color: var(--bad); text-decoration: line-through; text-decoration-color: rgba(216,58,75,.4); }
+.diff .new { color: var(--ok); }
+.diff .arrow { color: var(--muted); }
+.note { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.note a { color: var(--accent); text-decoration: none; }
+.healthbar { width: 110px; height: 6px; border-radius: 3px; background: #eef1f5; overflow: hidden;
+             display: inline-block; vertical-align: middle; }
+.healthbar i { display: block; height: 100%; }
+.mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html">Dashboard</a><a href="index.html" class="active">Drift</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="head">
+    <h1>Drift log</h1>
+    <span class="meta">every event that moved the repository under the plans — newest first</span>
+  </div>
+  <p class="sub">Re-plans, locator fallbacks, curation, captures, invalidations. Expand an event for its evidence.
+    This is the signal a plain test report cannot show: the framework knows every dependency fingerprint and every locator fallback.</p>
+
+  <div class="kpis">
+    <div class="kpi"><b>Plans (re-)generated · week</b><div class="v"><span class="accent">2</span></div><div class="sub">11 220 tokens · 1 fresh, 1 dependency-driven</div></div>
+    <div class="kpi"><b>Locator fallbacks this week</b><div class="v"><span class="warn">7</span></div><div class="sub">across 3 elements · 1 exhausted</div></div>
+    <div class="kpi"><b>Elements curated</b><div class="v">3 / 1</div><div class="sub">ignored / restored, via UI</div></div>
+    <div class="kpi"><b>Planning spend</b><div class="v">17.2k</div><div class="sub">6.0k fresh · 11.2k re-planning</div></div>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:var(--accent)"></i>plan generated / re-planned</span>
+    <span><i style="background:var(--warn)"></i>locator fallback</span>
+    <span><i style="background:#9aa5b8"></i>curation</span>
+    <span><i style="background:var(--ok)"></i>capture</span>
+    <span><i style="background:var(--bad)"></i>plan invalidated</span>
+  </div>
+
+  <h3 class="day">Today <span class="mono">· launch e2eTest #42 · 2h ago</span></h3>
+  <div class="launches" id="today"></div>
+
+  <h3 class="day">Yesterday <span class="mono">· launch e2eTest #41</span></h3>
+  <div class="launches" id="yesterday"></div>
+
+  <h3 class="day">2 days ago <span class="mono">· launch e2eTest #39</span></h3>
+  <div class="launches" id="d2"></div>
+
+  <h3 class="day">3–5 days ago <span class="mono">· launches #36 – #38</span></h3>
+  <div class="launches" id="d3"></div>
+</div>
+
+<script>
+const EVENTS = {
+  today: [
+    { kind: "fallback", title: "Locator fallback — <b>catalog.filter_button</b>",
+      meta: "User can filter by category · #42 s4 · streak 3 launches", stats: "<span>health <b>15 ok / 4 fail</b></span>", open: false,
+      body: `<div class="diff">✦ <b>accessibility-id</b> "Filter" — <span class="old">missed</span>, 3rd launch in a row</div>
+             <div class="diff">✦ <b>xpath</b> //android.widget.Button[@text='Filter'] — <span class="new">caught it</span> in 0.4s</div>
+             <div class="diff">health <span class="healthbar"><i style="width:79%;background:linear-gradient(90deg,var(--ok) 79%,var(--bad) 79%)"></i></span> 15/4</div>
+             <p class="note">The step still passes — for now. A re-capture of <a href="view.html">catalog</a> would mint fresh locators; the plan never needs to change.</p>` },
+    { kind: "fallback", title: "Locators exhausted — <b>checkout.submit_order</b>",
+      meta: "User can complete checkout · failed at #42 s6", stats: "<span>health <b>12 ok / 9 fail</b></span>", open: true,
+      body: `<div class="diff">✦ <b>accessibility-id</b> "Place Order" — <span class="old">fail</span></div>
+             <div class="diff">✦ <b>resource-id</b> …:id/placeOrderBtn — <span class="old">fail</span></div>
+             <div class="diff">✦ <b>xpath</b> //android.widget.Button[@text='Place Order'] — <span class="old">fail</span></div>
+             <div class="diff">health <span class="healthbar"><i style="width:57%;background:linear-gradient(90deg,var(--ok) 57%,var(--bad) 57%)"></i></span> 12/9</div>
+             <p class="note">No fallback left — the step failed and the <a href="run.html">run</a> carries a device capture.
+               Dependency fingerprint intact, so no re-plan fired: locator problem, not plan problem.
+               The fix is a re-capture of <a href="view.html">checkout</a> — last captured 9 days ago.</p>` },
+    { kind: "replan", title: "Plan generated — <b>User can add a product to the cart</b>",
+      meta: "tests/checkout.test.md · gen 1 · cache miss (new test)", stats: "<span><b>6 016</b> tok</span>", open: false,
+      body: `<div class="diff">cache key <b>ck_2d91…ab</b> — miss: no prior plan for this test on app 1.0</div>
+             <div class="diff">grounded 3 steps against <b>catalog</b>, <b>product</b>, <b>cart</b> · validated · stored as pl_5b19 gen 1</div>
+             <div class="diff">tokens <b>6 016</b> (4 812 in · 1 204 out)</div>
+             <p class="note">Fresh planning, not drift — but it is spend, so it is logged here. <a href="test.html">open test →</a></p>` },
+  ],
+  yesterday: [
+    { kind: "curation", title: "Element ignored — <b>login.error_label</b>",
+      meta: "via UI · label inside login_button — redundant", stats: "<span>repo fingerprint busted</span>", open: false,
+      body: `<div class="diff">status ACTIVE → <b>ARCHIVED</b> · drops out of planner grounding</div>
+             <div class="diff">repoFingerprint <b>9f2c…e77a</b> → <b>51be…03cd</b></div>
+             <p class="note">Busts the repo fingerprint, but re-plans only tests that reference the element — none do.
+               Zero plans regenerated. The cache key / dependency fingerprint split is holding.</p>` },
+    { kind: "capture", title: "View re-captured — <b>login</b>",
+      meta: "interactive session · Pixel 7 Pro", stats: "<span><b>+0</b> elements</span>", open: false,
+      body: `<div class="diff">fingerprint matched the stored view — reconcile path, blobs refreshed</div>
+             <div class="diff">elements added <b>0</b> · matched 5 by identity key, none rewritten</div>
+             <div class="diff">capture naming: no new elements → <b>no model call, 0 tokens</b></div>
+             <p class="note">A healthy re-capture: the repository's picture of <a href="view.html">login</a> is current again.</p>` },
+  ],
+  d2: [
+    { kind: "replan", title: "Re-plan — <b>User can complete checkout</b>",
+      meta: "pl_c8d1 · gen 1 → 2 at #39", stats: "<span><b>5 204</b> tok</span>", open: false,
+      body: `<div class="diff">dependency moved — <b>checkout.submit_order</b> description:
+               <span class="old">'Submit order button'</span> <span class="arrow">→</span> <span class="new">'Place order button'</span></div>
+             <div class="diff">gen 1 superseded (kept) · gen 2 activated · cache key unchanged</div>
+             <div class="diff">dependency fingerprint <b>dp_8f20…c3</b> → <b>dp_4c1b…77</b></div>
+             <p class="note">The element no longer meant what it meant when gen 1 was grounded.
+               Locators on that element are explicitly <i>not</i> in the fingerprint — their decay is a separate signal, above.
+               <a href="test.html">plan lineage →</a></p>` },
+    { kind: "capture", title: "Scrolling capture — <b>products</b>",
+      meta: "capture-scrolling · 5 frames at #38", stats: "<span><b>+6</b> elements</span>", open: false,
+      body: `<div class="diff">5 frames merged into the existing view · stop reason <b>EXHAUSTED</b> (a frame added nothing)</div>
+             <div class="diff">elements added <b>+6</b> (3 product rows below the first fold) · named, 1 012 tokens</div>
+             <div class="diff">fingerprint changed with the shape — later frames routed by view id, overlap guard held</div>
+             <p class="note">The screen grew under the plans. Element count 18 → 24; all additions land ACTIVE.
+               <a href="view.html">open products →</a></p>` },
+  ],
+  d3: [
+    { kind: "invalid", title: "Plan invalidated — <b>User sees an error with wrong password</b>",
+      meta: "manual DELETE /api/plans/pl_31ab · via UI", stats: "<span>regenerates on next resolve</span>", open: false,
+      body: `<div class="diff">pl_31ab marked <b>INVALIDATED</b> · Markdown and repository untouched</div>
+             <div class="diff">next resolve: forced cache miss → fresh generation at gen 2</div>
+             <p class="note">A human reset, not drift — the accepted mapping was thrown away on purpose.</p>` },
+    { kind: "replan", title: "Re-plan — <b>Every menu entry opens its screen</b>",
+      meta: "pl_20bc · gen 1 → 2 at #36", stats: "<span><b>4 988</b> tok</span>", open: false,
+      body: `<div class="diff">dependency moved — tool <b>device.deep_link</b> removed from the suite manifest</div>
+             <div class="diff">s3 CALL_TOOL device.deep_link no longer groundable → re-planned without it</div>
+             <div class="diff">tool row stays in the catalog with its old lastSeenAt — “this used to be a tool”</div>
+             <p class="note">Deleting a tool is drift, and the re-plan log names the missing ref. <a href="test.html">open test →</a></p>` },
+    { kind: "curation", title: "Element restored — <b>cart.total_text</b>",
+      meta: "via UI · back in planner grounding", stats: "<span>fingerprint back to prior value</span>", open: false,
+      body: `<div class="diff">status ARCHIVED → <b>ACTIVE</b> · repoFingerprint returns to its exact prior value</div>
+             <p class="note">No plan references it yet, so no re-plan — restoring is free until something grounds on it.</p>` },
+  ],
+};
+
+const KIND_LABEL = { replan: "re-plan", fallback: "fallback", curation: "curation", capture: "capture", invalid: "invalidated" };
+
+for (const [key, el] of Object.entries({ today: "today", yesterday: "yesterday", d2: "d2", d3: "d3" })) {
+  document.getElementById(el).innerHTML = EVENTS[key].map((ev, i) => `
+    <div class="launch ${ev.open ? "open" : ""}">
+      <div class="launch__row">
+        <span class="caret">▸</span>
+        <span class="ev-ic ${ev.kind}"></span>
+        <span class="launch__id">${ev.title}</span>
+        <span class="launch__meta">${ev.meta}</span>
+        <span class="launch__stats">${ev.stats}</span>
+      </div>
+      <div class="launch__body">${ev.body}</div>
+    </div>`).join("");
+}
+
+document.querySelectorAll(".launches").forEach(l => l.addEventListener("click", e => {
+  const row = e.target.closest(".launch__row");
+  if (row) row.parentElement.classList.toggle("open");
+}));
+</script>
+</body>
+</html>

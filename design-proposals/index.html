@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Design proposals — agentic test reports</title>
+<style>
+  body { font-family: ui-sans-serif, system-ui, sans-serif; background: #f4f5f7; color: #1a1d24;
+         display: grid; place-items: center; min-height: 100vh; margin: 0; }
+  main { max-width: 720px; padding: 2rem; }
+  h1 { font-size: 1.4rem; } p { color: #5a6472; }
+  a.card { display: block; background: #fff; border: 1px solid #e2e6ec; border-radius: 10px;
+           padding: 1.1rem 1.3rem; margin: .8rem 0; text-decoration: none; color: inherit; }
+  a.card:hover { border-color: #7c8cf8; }
+  a.card b { display: block; margin-bottom: .25rem; }
+  a.card span { color: #5a6472; font-size: .92rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test-report UI — design proposals</h1>
+  <p>Temporary mockups with fake data. Pick one, scrap the rest.</p>
+  <p><b>B2 was picked and is now implemented.</b> I is not a proposal — it is the design B2
+     replaced, kept so its elements can be lifted back out later.</p>
+  <a class="card" href="proposal-i-inspector/index.html"><b>I — Inspector ✓ preserved</b><span>The design the app wore before B2: screenshot canvas, coordinate readouts, storyboard frames. Dark. <code>inspector.css</code> is a verbatim copy of the shipped stylesheet.</span></a>
+  <a class="card" href="proposal-a-suites/index.html"><b>A — Suites</b><span>Allure-style three-pane report: suite tree, test detail, failure attachments. Dark.</span></a>
+  <a class="card" href="proposal-b-launchpad/index.html"><b>B — Launchpad</b><span>Analytics-first dashboard: launches, trends, suite health, token spend. Light.</span></a>
+  <a class="card" href="proposal-b2-dashboard/dashboard.html"><b>B2 — Dashboard ★</b><span>Evolution of B: delta-first dashboard landing page, Runs merged into expandable Launches. Light.</span></a>
+  <a class="card" href="proposal-b3-drift/dashboard.html"><b>B3 — Drift</b><span>B2-lineage: same chrome, organized around repository drift — re-plans, locator decay, curation — instead of results. Light.</span></a>
+  <a class="card" href="proposal-c-storyboard/index.html"><b>C — Storyboard</b><span>Frame-first: every test told as a filmstrip of the screens it touched. Dark.</span></a>
+  <a class="card" href="proposal-d-timeline/index.html"><b>D — Timeline</b><span>DevTools-style swimlane Gantt: steps as colored segments on a time axis, failures glow red. Dark.</span></a>
+  <a class="card" href="proposal-e-document/index.html"><b>E — Document</b><span>A printable report: serif typography, figures, appendices for the run log and repository. Light.</span></a>
+  <a class="card" href="proposal-f-board/index.html"><b>F — Board</b><span>Trello-style health board: failing / flaky / passing columns, trend dots, mini storyboards. Light.</span></a>
+  <a class="card" href="proposal-g-explorer/index.html"><b>G — Explorer</b><span>A-lineage: test-case-centric two-pane with tabbed detail — Steps / Storyboard / Plan / History. Dark.</span></a>
+  <a class="card" href="proposal-h-problems/index.html"><b>H — Problems</b><span>A-lineage: failures grouped by error signature across launches, the suspect element front and center. Dark.</span></a>
+</main>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal D — Views</title>
+<style>
+:root {
+  --bg: #101418; --panel: #171d24; --panel-2: #1e2630; --line: #28323e;
+  --text: #d7e0ea; --muted: #71808f; --ok: #3fca8b; --bad: #f45d5d; --accent: #4dd0e1;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.top { display: flex; align-items: center; gap: 16px; padding: 0 18px; height: 48px; background: var(--panel);
+       border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.top .brand { font-weight: 700; } .top .brand b { color: var(--accent); }
+.top nav { display: flex; gap: 2px; margin-left: 10px; }
+.top nav a { color: var(--muted); text-decoration: none; padding: 5px 11px; border-radius: 6px; font-size: 12px; }
+.top nav a.active { background: var(--panel-2); color: var(--accent); }
+.top .env { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+
+.wrap { padding: 20px 24px 60px; }
+.bar2 { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+.bar2 select, .btn { background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+       border-radius: 6px; padding: 6px 11px; font: inherit; font-size: 12px; }
+.btn { cursor: pointer; } .btn:hover { border-color: var(--accent); }
+.btn--accent { background: rgba(77,208,225,.12); border-color: var(--accent); color: var(--accent); }
+.session { display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid var(--line);
+           border-radius: 8px; padding: 11px 15px; margin-bottom: 18px; font-size: 12.5px; }
+.session .live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 7px var(--ok); }
+.session .mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.session .right { margin-left: auto; display: flex; gap: 8px; }
+
+/* dense table with thumbnails — devtools flavor */
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 10px; overflow: hidden; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase;
+     letter-spacing: .06em; padding: 8px 14px; border-bottom: 1px solid var(--line); font-family: var(--mono); }
+td { padding: 8px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tbody tr { cursor: pointer; } tbody tr:hover td { background: var(--panel-2); }
+tbody tr:last-child td { border-bottom: 0; }
+.thumb { width: 44px; height: 76px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.slug { font-family: var(--mono); font-size: 12.5px; }
+.mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.refbar { height: 5px; border-radius: 3px; background: var(--panel-2); width: 90px; display: inline-block;
+          vertical-align: middle; overflow: hidden; }
+.refbar i { display: block; height: 100%; background: var(--accent); }
+.del { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 5px;
+       padding: 2px 8px; cursor: pointer; font-size: 11px; }
+.del:hover { color: var(--bad); border-color: var(--bad); }
+
+.ph { font-size: 4px; color: #222; background: #f6f6f8; height: 100%; }
+.ph .bar { background: #22223b; color: #fff; padding: 3px 4px; font-weight: 600; }
+.ph .body { padding: 3px; display: grid; gap: 3px; }
+.ph i { display: block; background: #fff; border: 1px solid #e3e3e8; border-radius: 2px; height: 7px; }
+.ph i.dark { background: #22223b; border-color: #22223b; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">agentic<b>/</b>timeline</span>
+  <nav>
+    <a href="index.html">Timeline</a><a href="runs.html">Runs</a><a href="views.html" class="active">Views</a>
+  </nav>
+  <span class="env">My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="bar2">
+    <select><option>My Demo App</option></select>
+    <select><option>1.0</option><option>0.9</option></select>
+    <button class="btn">+ app</button><button class="btn">+ version</button>
+  </div>
+
+  <div class="session">
+    <span class="live"></span><b>Device session live</b>
+    <span class="mono">Pixel 7 Pro · Android 34 · appium 127.0.0.1:4723 · 6 captures</span>
+    <div class="right"><button class="btn btn--accent">Capture view</button><button class="btn">End session</button></div>
+  </div>
+
+  <table>
+    <thead><tr><th></th><th>Slug</th><th>Description</th><th>Elements</th><th>Ignored</th><th>Fingerprint</th><th>Plan refs</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+
+<script>
+const VIEWS = [
+  ["catalog", "Product catalog grid", 9, 1, "9f2c…e77a", 5, 5, 7],
+  ["nav", "Navigation menu drawer", 6, 0, "1ab3…c20d", 7, 7, 7],
+  ["login", "Login form", 7, 1, "77e0…94f1", 4, 5, 7],
+  ["product", "Product detail", 8, 2, "a452…0b88", 2, 3, 7],
+  ["cart", "Shopping cart", 6, 0, "5b19…d3e6", 2, 2, 7],
+  ["checkout", "Checkout payment form", 9, 1, "c8d1…6f4a", 1, 2, 7],
+];
+document.getElementById("rows").innerHTML = VIEWS.map(v => `
+  <tr onclick="location='view.html'">
+    <td><div class="thumb"><div class="ph"><div class="bar"></div><div class="body">
+      ${"<i></i>".repeat(Math.min(v[2], 6))}<i class="dark"></i></div></div></div></td>
+    <td class="slug">${v[0]}</td><td>${v[1]}</td>
+    <td class="mono">${v[2]}</td><td class="mono">${v[3] || "—"}</td>
+    <td class="mono">${v[4]}</td>
+    <td><span class="refbar"><i style="width:${v[5] / v[6] * 100}%"></i></span> <span class="mono">${v[5]}/${v[6]} plans</span></td>
+    <td><button class="del" onclick="event.stopPropagation()">✕</button></td>
+  </tr>`).join("");
+</script>
+</body>
+</html>

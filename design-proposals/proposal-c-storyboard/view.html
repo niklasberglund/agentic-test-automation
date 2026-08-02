@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal C — View detail</title>
+<style>
+:root {
+  --ink: #12151c; --panel: #1a1f29; --panel-2: #212837; --line: #2c3441;
+  --text: #dde3ec; --muted: #7c8798; --signal: #ff7a3d; --signal-dim: rgba(255,122,61,.16);
+  --ok: #4fd1a5; --bad: #f2666b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--ink); color: var(--text);
+       display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+.side { border-right: 1px solid var(--line); overflow-y: auto; background: var(--panel); }
+.side__head { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+.side__head h1 { font-size: 14px; } .side__head h1 b { color: var(--signal); }
+.nav { display: flex; gap: 4px; margin-top: 12px; }
+.nav a { flex: 1; text-align: center; text-decoration: none; color: var(--muted); font-size: 12px;
+         padding: 6px 0; border: 1px solid var(--line); border-radius: 6px; }
+.nav a.active { color: var(--signal); border-color: var(--signal); background: var(--signal-dim); }
+.viewlist-h { padding: 14px 16px 5px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+              color: var(--muted); font-family: var(--mono); }
+.vl { display: flex; align-items: center; gap: 9px; padding: 8px 16px; cursor: pointer;
+      font-family: var(--mono); font-size: 12.5px; text-decoration: none; color: inherit; }
+.vl:hover { background: var(--panel-2); }
+.vl.sel { background: var(--signal-dim); box-shadow: inset 2px 0 0 var(--signal); }
+.vl .count { margin-left: auto; color: var(--muted); font-size: 11px; }
+
+.main { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+.vhead { padding: 20px 30px 14px; border-bottom: 1px solid var(--line); display: flex;
+         align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.vhead .back { color: var(--muted); text-decoration: none; font-size: 12px; }
+.vhead h2 { font-family: var(--mono); font-size: 18px; }
+.vhead .desc { color: var(--muted); font-size: 12.5px; }
+.vhead .dig { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.vhead .dig a { color: var(--signal); text-decoration: none; }
+.vbody { display: grid; grid-template-columns: minmax(280px, 1fr) 1.2fr; overflow: hidden; }
+.canvas { overflow: auto; display: grid; place-items: center; padding: 26px; border-right: 1px solid var(--line); }
+.shot { position: relative; width: 250px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.box { position: absolute; border: 2px solid var(--signal); border-radius: 4px; background: var(--signal-dim);
+       display: grid; place-items: start; }
+.box i { font: 600 9px var(--mono); color: var(--signal); background: var(--ink); padding: 0 3px; border-radius: 2px; }
+.box.dashed { border-style: dashed; opacity: .55; }
+
+.els { overflow-y: auto; padding: 20px 24px 60px; }
+.els h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 10px; }
+.el { border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+      padding: 10px 12px; margin-bottom: 8px; }
+.el:hover { border-color: var(--signal); }
+.el__top { display: flex; align-items: center; gap: 8px; }
+.el__num { font: 600 10px var(--mono); color: var(--signal); width: 14px; }
+.el__slug { font-family: var(--mono); font-size: 12.5px; }
+.kind { font-size: 10px; font-family: var(--mono); padding: 1px 6px; border-radius: 3px;
+        background: var(--panel-2); border: 1px solid var(--line); color: #9fb4ff; }
+.el__ignore { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--muted);
+              border-radius: 5px; font-size: 10.5px; padding: 2px 8px; cursor: pointer; }
+.el__ignore:hover { color: var(--bad); border-color: var(--bad); }
+.el__desc { color: var(--muted); font-size: 12px; margin: 5px 0 6px 22px; }
+.loc { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 22px; padding: 2px 0; }
+.loc b { color: var(--text); font-weight: 500; }
+.hits { color: var(--ok); }
+.ignored { margin-top: 20px; }
+.ignored .el { opacity: .55; }
+.del { margin-top: 24px; background: none; border: 1px solid var(--line); color: var(--bad);
+       border-radius: 6px; padding: 6px 13px; font: inherit; font-size: 12px; cursor: pointer; }
+.del:hover { border-color: var(--bad); }
+
+.ph { font-size: 9px; color: #222; background: #f6f6f8; }
+.ph .stat { background: #fff; color: #555; padding: 3px 9px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 7px 10px; font-weight: 600; font-size: 10px; }
+.ph .body { padding: 10px; height: 380px; position: relative; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 5px; padding: 8px 9px; margin-bottom: 9px; color: #555; }
+.btnP { background: #22223b; color: #fff; border-radius: 5px; padding: 9px; text-align: center; font-weight: 600; }
+.err { color: #b03030; background: #fdecec; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+.logoP { text-align: center; font-weight: 700; color: #22223b; padding: 26px 0 18px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<aside class="side">
+  <div class="side__head">
+    <h1>agentic<b>/</b>reports</h1>
+    <div class="nav">
+      <a href="index.html">Reports</a><a href="views.html" class="active">Views</a><a href="runs.html">Runs</a>
+    </div>
+  </div>
+  <div class="viewlist-h">My Demo App · 1.0</div>
+  <a class="vl" href="view.html">catalog<span class="count">9</span></a>
+  <a class="vl" href="view.html">nav<span class="count">6</span></a>
+  <a class="vl sel" href="view.html">login<span class="count">7</span></a>
+  <a class="vl" href="view.html">product<span class="count">8</span></a>
+  <a class="vl" href="view.html">cart<span class="count">6</span></a>
+  <a class="vl" href="view.html">checkout<span class="count">9</span></a>
+</aside>
+
+<main class="main">
+  <div class="vhead">
+    <a class="back" href="views.html">← grid</a>
+    <h2>login</h2>
+    <span class="desc">Login form with username and password fields and a submit button.</span>
+    <span class="dig">9f2c…e77a · active · crawler · <a href="#">page source</a></span>
+  </div>
+  <div class="vbody">
+    <section class="canvas">
+      <div class="shot">
+        <div class="ph">
+          <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+          <div class="bar">My Demo App</div>
+          <div class="body">
+            <div class="logoP">My Demo App</div>
+            <div class="field">bob@example.com</div>
+            <div class="field">••••••</div>
+            <div class="btnP">Login</div>
+            <div class="err" style="margin-top:10px">Provided credentials do not match any user in this service.</div>
+            <div class="box" style="left:12px;top:20px;width:calc(100% - 24px);height:44px"><i>1</i></div>
+            <div class="box" style="left:12px;top:92px;width:calc(100% - 24px);height:36px"><i>2</i></div>
+            <div class="box" style="left:12px;top:137px;width:calc(100% - 24px);height:36px"><i>3</i></div>
+            <div class="box" style="left:12px;top:182px;width:calc(100% - 24px);height:38px"><i>4</i></div>
+            <div class="box" style="left:12px;top:232px;width:calc(100% - 24px);height:34px"><i>5</i></div>
+            <div class="box dashed" style="left:56%;top:280px;width:38%;height:18px"><i>6</i></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="els">
+      <h3>Elements — 5</h3>
+      <div class="el"><div class="el__top"><span class="el__num">1</span><span class="el__slug">logo</span><span class="kind">IMAGE</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">App logo above the form</p>
+        <div class="loc">✦ <b>resource-id</b> …:id/logoIV <span class="hits">· 41 hits</span></div></div>
+      <div class="el"><div class="el__top"><span class="el__num">2</span><span class="el__slug">username_input</span><span class="kind">INPUT</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Username / email field</p>
+        <div class="loc">✦ <b>resource-id</b> …:id/userNameET <span class="hits">· 38 hits</span></div>
+        <div class="loc">✦ <b>xpath</b> //android.widget.EditText[1]</div></div>
+      <div class="el"><div class="el__top"><span class="el__num">3</span><span class="el__slug">password_input</span><span class="kind">INPUT</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Password field</p>
+        <div class="loc">✦ <b>resource-id</b> …:id/passwordET <span class="hits">· 38 hits</span></div></div>
+      <div class="el"><div class="el__top"><span class="el__num">4</span><span class="el__slug">login_button</span><span class="kind">BUTTON</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Submits the login form</p>
+        <div class="loc">✦ <b>accessibility-id</b> Login <span class="hits">· 36 hits</span></div>
+        <div class="loc">✦ <b>resource-id</b> …:id/loginBtn</div></div>
+      <div class="el"><div class="el__top"><span class="el__num">5</span><span class="el__slug">error_text</span><span class="kind">TEXT</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Credentials error message, shown on failed login</p>
+        <div class="loc">✦ <b>resource-id</b> …:id/errorTV <span class="hits">· 12 hits</span></div></div>
+
+      <div class="ignored">
+        <h3>Ignored — 1</h3>
+        <div class="el"><div class="el__top"><span class="el__num">6</span><span class="el__slug">element_6</span><span class="kind">TEXT</span><button class="el__ignore">restore</button></div>
+          <p class="el__desc">"Login" label inside the button — the button already carries it</p></div>
+      </div>
+
+      <button class="del">delete view</button>
+    </section>
+  </div>
+</main>
+</body>
+</html>

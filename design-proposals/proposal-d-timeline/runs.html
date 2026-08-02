@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal D — Runs</title>
+<style>
+:root {
+  --bg: #101418; --panel: #171d24; --panel-2: #1e2630; --line: #28323e;
+  --text: #d7e0ea; --muted: #71808f; --ok: #3fca8b; --bad: #f45d5d; --accent: #4dd0e1;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.top { display: flex; align-items: center; gap: 16px; padding: 0 18px; height: 48px; background: var(--panel);
+       border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.top .brand { font-weight: 700; } .top .brand b { color: var(--accent); }
+.top nav { display: flex; gap: 2px; margin-left: 10px; }
+.top nav a { color: var(--muted); text-decoration: none; padding: 5px 11px; border-radius: 6px; font-size: 12px; }
+.top nav a.active { background: var(--panel-2); color: var(--accent); }
+.top .env { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+
+.wrap { padding: 20px 24px 60px; max-width: 1100px; }
+h1 { font-size: 15px; margin-bottom: 4px; }
+.sub { color: var(--muted); font-size: 12px; margin-bottom: 18px; }
+.launch-h { font-family: var(--mono); font-size: 10.5px; color: var(--muted); text-transform: uppercase;
+            letter-spacing: .07em; margin: 20px 0 6px; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 10px; overflow: hidden; font-size: 12.5px; }
+th { text-align: left; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
+     font-family: var(--mono); padding: 7px 13px; border-bottom: 1px solid var(--line); }
+td { padding: 8px 13px; border-bottom: 1px solid var(--line); }
+tbody tr { cursor: pointer; } tbody tr:hover td { background: var(--panel-2); }
+tbody tr:last-child td { border-bottom: 0; }
+.badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 4px; letter-spacing: .04em; }
+.badge.PASSED { background: rgba(63,202,139,.14); color: var(--ok); }
+.badge.FAILED { background: rgba(244,93,93,.14); color: var(--bad); }
+.mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.key .suite { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+/* duration bar on a shared 0–35s scale */
+.durbar { position: relative; width: 160px; height: 8px; background: var(--panel-2); border-radius: 4px; }
+.durbar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--ok); opacity: .8; }
+.durbar i.f { background: var(--bad); }
+.durbar em { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text); opacity: .6; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">agentic<b>/</b>timeline</span>
+  <nav>
+    <a href="index.html">Timeline</a><a href="runs.html" class="active">Runs</a><a href="views.html">Views</a>
+  </nav>
+  <span class="env">My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <h1>Runs</h1>
+  <p class="sub">history · written by the test library · bars on a shared 0–35s scale, tick marks the failing step</p>
+
+  <div class="launch-h">e2eTest #42 · today 14:02</div>
+  <table>
+    <thead><tr><th>Status</th><th>Test</th><th>Note</th><th>Duration</th><th></th><th>When</th></tr></thead>
+    <tbody id="r42"></tbody>
+  </table>
+
+  <div class="launch-h">e2eTest #41 · yesterday 18:44</div>
+  <table><tbody id="r41"></tbody></table>
+</div>
+
+<script>
+const SCALE = 35;
+const R42 = [
+  ["PASSED","User can log in with valid credentials","tests/login.test.md","clean · 6/6 steps",18.4,null,"2h ago"],
+  ["PASSED","User sees an error with wrong password","tests/login.test.md","clean · 6/6 steps",14.1,null,"2h ago"],
+  ["PASSED","Catalog lists products after launch","tests/catalog.test.md","clean · 2/2 steps",9.8,null,"2h ago"],
+  ["FAILED","User can filter by category","tests/catalog.test.md","failed at s4 · 4 of 6 attempted",22.7,20.9,"2h ago"],
+  ["PASSED","Every menu entry opens its screen","tests/navigation.test.md","clean · 9/9 steps",26.2,null,"2h ago"],
+  ["PASSED","User can add a product to the cart","tests/checkout.test.md","clean · 3/3 steps",21.3,null,"2h ago"],
+  ["FAILED","User can complete checkout","tests/checkout.test.md","failed at s6 · capture attached",31.9,28.4,"2h ago"],
+  ["FAILED","Catalog shows the wrong product title","tests/failure-capture-demo.test.md","failed at s6 · capture attached",15.6,14.2,"2h ago"],
+];
+const R41 = [
+  ["FAILED","User can log in with valid credentials","tests/login.test.md","failed at s5 · capture attached",19.0,16.8,"19h ago"],
+  ["PASSED","Catalog lists products after launch","tests/catalog.test.md","clean · 2/2 steps",9.5,null,"19h ago"],
+  ["FAILED","User can complete checkout","tests/checkout.test.md","failed at s4",28.2,25.0,"19h ago"],
+  ["FAILED","Catalog shows the wrong product title","tests/failure-capture-demo.test.md","failed at s6 · capture attached",15.2,13.9,"19h ago"],
+];
+const row = r => `
+  <tr onclick="location='index.html'">
+    <td><span class="badge ${r[0]}">${r[0]}</span></td>
+    <td class="key">${r[1]}<span class="suite">${r[2]}</span></td>
+    <td class="mono">${r[3]}</td>
+    <td><div class="durbar"><i class="${r[0] === "FAILED" ? "f" : ""}" style="width:${r[4] / SCALE * 100}%"></i>
+      ${r[5] != null ? `<em style="left:${r[5] / SCALE * 100}%"></em>` : ""}</div></td>
+    <td class="mono">${r[4]}s</td><td class="mono">${r[6]}</td>
+  </tr>`;
+document.getElementById("r42").innerHTML = R42.map(row).join("");
+document.getElementById("r41").innerHTML = R41.map(row).join("");
+</script>
+</body>
+</html>

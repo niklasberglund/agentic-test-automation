@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B4 — Console · Launches</title>
+<style>
+:root {
+  --bg: #0e1117; --card: #161b24; --line: #262d3a; --line-soft: #1d2330;
+  --text: #e6e9ef; --muted: #8b94a3;
+  --ok: #3fb97f; --bad: #e5534b; --warn: #d9a13b; --accent: #7c8cf8;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: rgba(124,140,248,.15); color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
+.head h1 { font-size: 20px; }
+.head .meta { color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 14px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.kpi b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+         color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.kpi .v { font-size: 20px; font-weight: 600; font-family: var(--mono); }
+.kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.kpi .v .ok { color: var(--ok); } .kpi .v .bad { color: var(--bad); }
+
+.grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; margin-bottom: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px;
+     text-transform: uppercase; letter-spacing: .05em; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 10px; border-bottom: 1px solid var(--line-soft); }
+tr:last-child td { border-bottom: 0; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 7px; }
+.dot.p { background: var(--ok); } .dot.f { background: var(--bad); }
+.ratebar { height: 6px; border-radius: 3px; background: #232a3a; overflow: hidden; width: 110px; display: inline-block; vertical-align: middle; }
+.ratebar i { display: block; height: 100%; background: var(--ok); }
+.ratebar.low i { background: var(--bad); }
+.badge { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 4px; letter-spacing: .04em; }
+.badge.PASSED { background: rgba(63,185,127,.16); color: var(--ok); }
+.badge.FAILED { background: rgba(229,83,75,.16); color: var(--bad); }
+.tag { font-size: 11px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line);
+       border-radius: 4px; padding: 1px 6px; margin-right: 4px; }
+
+/* launch accordion — the spine */
+.launches { display: grid; gap: 10px; }
+.launch { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.launch.f { border-left: 2px solid rgba(229,83,75,.65); }
+.launch__row { display: flex; align-items: center; gap: 16px; padding: 13px 18px; cursor: pointer; }
+.launch__row:hover { background: #1c2230; }
+.launch__row .caret { color: var(--muted); transition: transform .15s; font-size: 11px; width: 12px; }
+.launch.open .launch__row .caret { transform: rotate(90deg); }
+.launch__id { font: 700 14px var(--mono); }
+.launch__id.adhoc { color: var(--muted); font-weight: 500; }
+.launch__res { font-family: var(--mono); font-size: 12.5px; }
+.launch__res .ok { color: var(--ok); } .launch__res .bad { color: var(--bad); }
+.launch__meta { color: var(--muted); font-size: 12px; }
+.launch__stats { margin-left: auto; display: flex; gap: 18px; font-family: var(--mono);
+                 font-size: 12px; color: var(--muted); }
+.launch__stats b { color: var(--text); font-weight: 500; }
+.launch__body { display: none; border-top: 1px solid var(--line); background: #12161f; }
+.launch.open .launch__body { display: block; }
+.run { display: flex; align-items: center; gap: 13px; padding: 9px 18px 9px 46px;
+       border-bottom: 1px solid var(--line-soft); text-decoration: none; color: inherit; font-size: 13px; }
+.run:last-child { border-bottom: 0; }
+.run:hover { background: #1a2030; }
+.run:has(.badge.FAILED) { background: rgba(229,83,75,.05); }
+.run:has(.badge.FAILED):hover { background: rgba(229,83,75,.1); }
+.run .key .suite { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.run .note { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.run .note b { color: var(--bad); font-weight: 500; }
+.run .right { margin-left: auto; display: flex; gap: 16px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html">Dashboard</a><a href="index.html" class="active">Launches</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="head">
+    <h1>Launches</h1>
+    <span class="meta">selected: e2eTest #42 · trigger: ./gradlew :samples:e2e-tests:e2eTest · tags: smoke,auth,catalog,checkout,demo</span>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><b>Result</b><div class="v"><span class="ok">5</span> / <span class="bad">3</span></div><div class="sub">passed / failed of 8</div></div>
+    <div class="kpi"><b>Pass rate</b><div class="v">62.5%</div><div class="sub">▲ from 50% in #41</div></div>
+    <div class="kpi"><b>Duration</b><div class="v">2m 54s</div><div class="sub">device time, 8 tests</div></div>
+    <div class="kpi"><b>Plan cache</b><div class="v">7 / 8</div><div class="sub">1 generated (gen 1) · 0 re-plans</div></div>
+    <div class="kpi"><b>Token spend</b><div class="v">6 016</div><div class="sub">4 812 in · 1 204 out</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Pass rate — last 14 launches</h3>
+      <svg viewBox="0 0 560 150" width="100%" height="150" id="trend"></svg>
+      <div class="legend"><span><i style="background:var(--ok)"></i>passed</span><span><i style="background:var(--bad)"></i>failed</span></div>
+    </div>
+    <div class="card">
+      <h3>Failures this launch</h3>
+      <table>
+        <tr style="cursor:pointer" onclick="location='run.html'"><td><span class="dot f"></span>User can filter by category</td><td class="mono" style="color:var(--muted)">s4 SCROLL_TO</td></tr>
+        <tr style="cursor:pointer" onclick="location='run.html'"><td><span class="dot f"></span>User can complete checkout</td><td class="mono" style="color:var(--muted)">s6 TAP</td></tr>
+        <tr style="cursor:pointer" onclick="location='run.html'"><td><span class="dot f"></span>Catalog shows the wrong product title</td><td class="mono" style="color:var(--muted)">s6 ASSERT</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:18px">
+    <h3>Suite health — launch #42</h3>
+    <table>
+      <thead><tr><th>Suite</th><th>Tests</th><th>Result</th><th>Pass rate (14 launches)</th><th>Avg duration</th><th>Tags</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">tests/login.test.md</td><td>2 / 2</td><td><span class="ratebar"><i style="width:100%"></i></span> <span class="mono">100%</span></td><td class="mono" style="color:var(--muted)">16.2s</td><td><span class="tag">smoke</span><span class="tag">auth</span></td></tr>
+        <tr><td class="mono">tests/catalog.test.md</td><td>1 / 2</td><td><span class="ratebar"><i style="width:71%"></i></span> <span class="mono">71%</span></td><td class="mono" style="color:var(--muted)">16.3s</td><td><span class="tag">smoke</span><span class="tag">catalog</span></td></tr>
+        <tr><td class="mono">tests/navigation.test.md</td><td>1 / 1</td><td><span class="ratebar"><i style="width:93%"></i></span> <span class="mono">93%</span></td><td class="mono" style="color:var(--muted)">25.0s</td><td><span class="tag">smoke</span><span class="tag">nav</span></td></tr>
+        <tr><td class="mono">tests/checkout.test.md</td><td>1 / 2</td><td><span class="ratebar"><i style="width:64%"></i></span> <span class="mono">64%</span></td><td class="mono" style="color:var(--muted)">26.6s</td><td><span class="tag">checkout</span></td></tr>
+        <tr><td class="mono">tests/failure-capture-demo.test.md</td><td>0 / 1</td><td><span class="ratebar low"><i style="width:12%"></i></span> <span class="mono">12%</span></td><td class="mono" style="color:var(--muted)">15.4s</td><td><span class="tag">demo</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 style="font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:10px">
+    Launch history — expand a launch for its runs</h3>
+  <div class="launches" id="launches"></div>
+</div>
+
+<script>
+const LAUNCHES = [
+  { id: "#42", when: "today 14:02", ver: "1.0", res: [5,3], dur: "2m 54s", cache: "7/8", tokens: "6 016", open: true,
+    runs: [
+      ["PASSED","User can log in with valid credentials","tests/login.test.md","clean · 6/6 steps","18.4s","14:00"],
+      ["PASSED","User sees an error with wrong password","tests/login.test.md","clean · 6/6 steps","14.1s","14:00"],
+      ["PASSED","Catalog lists products after launch","tests/catalog.test.md","clean · 2/2 steps","9.8s","14:00"],
+      ["FAILED","User can filter by category","tests/catalog.test.md","<b>failed at s4</b> · 4 of 6 attempted","22.7s","14:01"],
+      ["PASSED","Every menu entry opens its screen","tests/navigation.test.md","clean · 9/9 steps","26.2s","14:01"],
+      ["PASSED","User can add a product to the cart","tests/checkout.test.md","clean · 3/3 steps · plan generated · 6 016 tokens","21.3s","14:01"],
+      ["FAILED","User can complete checkout","tests/checkout.test.md","<b>failed at s6</b> · capture attached","31.9s","14:02"],
+      ["FAILED","Catalog shows the wrong product title","tests/failure-capture-demo.test.md","<b>failed at s6</b> · capture attached","15.6s","14:02"],
+    ]},
+  { id: "#41", when: "yesterday 18:44", ver: "1.0", res: [4,4], dur: "3m 31s", cache: "8/8", tokens: "0",
+    runs: [
+      ["FAILED","User can log in with valid credentials","tests/login.test.md","<b>failed at s5</b> · capture attached","19.0s","18:44"],
+      ["PASSED","Catalog lists products after launch","tests/catalog.test.md","clean · 2/2 steps","9.5s","18:44"],
+      ["FAILED","User can complete checkout","tests/checkout.test.md","<b>failed at s4</b>","28.2s","18:44"],
+      ["FAILED","Catalog shows the wrong product title","tests/failure-capture-demo.test.md","<b>failed at s6</b> · capture attached","15.2s","18:44"],
+    ]},
+  { id: "#40", when: "yesterday 09:12", ver: "1.0", res: [7,1], dur: "2m 41s", cache: "8/8", tokens: "0",
+    runs: [
+      ["PASSED","User can log in with valid credentials","tests/login.test.md","clean · 6/6 steps","17.9s","09:12"],
+      ["FAILED","User can complete checkout","tests/checkout.test.md","<b>failed at s6</b> · capture attached","33.1s","09:12"],
+    ]},
+  { id: "#39", when: "2 days ago", ver: "0.9", res: [6,2], dur: "3m 02s", cache: "5/8", tokens: "14 930",
+    runs: [
+      ["FAILED","User can complete checkout","tests/checkout.test.md","<b>failed at s6</b> · re-planned gen 1 → 2","32.4s","16:20"],
+      ["PASSED","User can log in with valid credentials","tests/login.test.md","clean · 6/6 steps","16.8s","16:20"],
+    ]},
+  { id: "ad-hoc", when: "runs reported without a launch", ver: "1.0", res: [2,0], dur: "—", cache: "—", tokens: "—", adhoc: true,
+    runs: [
+      ["PASSED","User can log in with valid credentials","tests/login.test.md","clean · 6/6 steps · single test from IDE","18.1s","3d ago"],
+      ["PASSED","Catalog lists products after launch","tests/catalog.test.md","clean · 2/2 steps · single test from IDE","9.9s","5d ago"],
+    ]},
+];
+
+document.getElementById("launches").innerHTML = LAUNCHES.map((l, i) => `
+  <div class="launch ${l.res[1] > 0 ? "f " : ""}${l.open ? "open" : ""}" data-i="${i}">
+    <div class="launch__row">
+      <span class="caret">▸</span>
+      <span class="launch__id ${l.adhoc ? "adhoc" : ""}">${l.adhoc ? "◌ ad-hoc" : "e2eTest " + l.id}</span>
+      <span class="launch__res"><span class="ok">● ${l.res[0]}</span> <span class="bad">● ${l.res[1]}</span></span>
+      <span class="launch__meta">${l.when} · app ${l.ver}</span>
+      <span class="launch__stats"><span><b>${l.runs.length}</b> ${l.adhoc ? "runs" : "of 8 shown"}</span><span>${l.dur}</span><span>cache ${l.cache}</span><span>${l.tokens} tok</span></span>
+    </div>
+    <div class="launch__body">
+      ${l.runs.map(r => `
+        <a class="run" href="run.html">
+          <span class="badge ${r[0]}">${r[0]}</span>
+          <span class="key">${r[1]}<span class="suite">${r[2]}</span></span>
+          <span class="note">${r[3]}</span>
+          <span class="right"><span>${r[4]}</span><span>${r[5]}</span></span>
+        </a>`).join("")}
+    </div>
+  </div>`).join("");
+
+document.getElementById("launches").addEventListener("click", e => {
+  const row = e.target.closest(".launch__row");
+  if (row) row.parentElement.classList.toggle("open");
+});
+
+const trend = document.getElementById("trend");
+const data = [[6,2],[7,1],[5,3],[8,0],[7,1],[6,2],[4,4],[7,1],[8,0],[6,2],[4,4],[5,3],[7,1],[5,3]];
+const bw = 560 / data.length;
+trend.innerHTML = data.map((d, i) => {
+  const tot = d[0] + d[1], hp = d[0] / tot * 120, hf = d[1] / tot * 120;
+  return `<rect x="${i * bw + 6}" y="${130 - hp}" width="${bw - 12}" height="${hp}" rx="2" fill="var(--ok)"/>
+          <rect x="${i * bw + 6}" y="${130 - hp - hf}" width="${bw - 12}" height="${hf}" rx="2" fill="var(--bad)"/>`;
+}).join("") + `<line x1="0" y1="130" x2="560" y2="130" stroke="var(--line)"/>`;
+</script>
+</body>
+</html>

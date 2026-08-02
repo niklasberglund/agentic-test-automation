@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B — Analytics</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+.head h1 { font-size: 20px; }
+.head select { margin-left: auto; border: 1px solid var(--line); background: var(--card);
+               border-radius: 8px; padding: 7px 12px; font: inherit; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 13px 16px; }
+.kpi b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+         color: var(--muted); font-weight: 600; margin-bottom: 5px; }
+.kpi .v { font-size: 20px; font-weight: 700; }
+.kpi .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.kpi .up { color: var(--ok); } .kpi .down { color: var(--bad); }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.grid.wide { grid-template-columns: 1.6fr 1fr; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+     letter-spacing: .05em; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 12px; border-bottom: 1px solid #eef1f5; }
+tr:last-child td { border-bottom: 0; }
+.mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.ref { font-family: var(--mono); font-size: 12px; }
+.ref b { font-weight: 600; }
+.healthbar { width: 110px; height: 6px; border-radius: 3px; background: #eef1f5; overflow: hidden;
+             display: inline-block; vertical-align: middle; }
+.healthbar i { display: block; height: 100%; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+.dot.p { background: var(--ok); } .dot.f { background: var(--bad); }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="index.html">Launches</a><a href="tests.html">Test cases</a><a href="analytics.html" class="active">Analytics</a>
+    <a href="runs.html">Runs</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="head">
+    <h1>Analytics</h1>
+    <select><option>last 30 launches</option><option>last 14 launches</option><option>last 90 days</option></select>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><b>Pass rate</b><div class="v">68.2%</div><div class="sub"><span class="up">▲ 6.1</span> vs previous 30</div></div>
+    <div class="kpi"><b>Plan cache hit rate</b><div class="v">91.4%</div><div class="sub">26 re-plans, all dependency-driven</div></div>
+    <div class="kpi"><b>Token spend</b><div class="v">184k</div><div class="sub"><span class="down">▲ 22k</span> · ≈ $0.55 at sonnet rates</div></div>
+    <div class="kpi"><b>Flaky tests</b><div class="v">2</div><div class="sub">filter-by-category · login-valid</div></div>
+  </div>
+
+  <div class="grid wide">
+    <div class="card">
+      <h3>Results — 30 launches, stacked</h3>
+      <svg viewBox="0 0 640 160" width="100%" height="160" id="trend"></svg>
+      <div class="legend"><span><i style="background:var(--ok)"></i>passed</span><span><i style="background:var(--bad)"></i>failed</span>
+        <span>app 0.9 → 1.0 cutover at launch #18</span></div>
+    </div>
+    <div class="card">
+      <h3>Where the tokens went — per launch</h3>
+      <svg viewBox="0 0 320 160" width="100%" height="160" id="tokens"></svg>
+      <div class="legend"><span><i style="background:var(--accent)"></i>planning tokens</span><span><i style="background:#c7cdea"></i>capture naming</span></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Slowest suites — avg device time trend</h3>
+      <svg viewBox="0 0 460 170" width="100%" height="170" id="dur"></svg>
+      <div class="legend"><span><i style="background:#7c8cf8"></i>checkout</span><span><i style="background:#4a5fd9"></i>navigation</span><span><i style="background:#a8b2f5"></i>login</span><span><i style="background:#ccd2f9"></i>catalog</span></div>
+    </div>
+    <div class="card">
+      <h3>Most-failed elements — locator health</h3>
+      <table>
+        <thead><tr><th>Element</th><th>Failures</th><th>Affected tests</th><th>Health</th></tr></thead>
+        <tbody>
+          <tr><td class="ref"><b>checkout.submit_order</b></td><td class="mono">9</td><td class="mono">1</td>
+            <td><span class="healthbar"><i style="width:57%;background:linear-gradient(90deg,var(--ok) 57%,var(--bad) 57%)"></i></span> <span class="mono">12/9</span></td></tr>
+          <tr><td class="ref"><b>products.last_product</b></td><td class="mono">5</td><td class="mono">1</td>
+            <td><span class="healthbar"><i style="width:72%;background:linear-gradient(90deg,var(--ok) 72%,var(--bad) 72%)"></i></span> <span class="mono">18/5</span></td></tr>
+          <tr><td class="ref"><b>checkout.card_input</b></td><td class="mono">3</td><td class="mono">1</td>
+            <td><span class="healthbar"><i style="width:86%;background:linear-gradient(90deg,var(--ok) 86%,var(--bad) 86%)"></i></span> <span class="mono">19/3</span></td></tr>
+          <tr><td class="ref"><b>nav.menu_button</b></td><td class="mono">2</td><td class="mono">3</td>
+            <td><span class="healthbar"><i style="width:96%;background:linear-gradient(90deg,var(--ok) 96%,var(--bad) 96%)"></i></span> <span class="mono">54/2</span></td></tr>
+        </tbody>
+      </table>
+      <p class="mono" style="margin-top:10px;font-size:11.5px">A re-capture with fresh locators is the fix for the top two —
+        the plans that reference them never needed to change. <a href="views.html">open repository →</a></p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Re-plan log — every generation bump in the window, and what moved</h3>
+    <table>
+      <thead><tr><th>Launch</th><th>Test</th><th>Plan</th><th>Trigger</th><th>Tokens</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">#42</td><td>User can add a product to the cart</td><td class="mono">pl_5b19 · gen 1 (new)</td>
+          <td class="mono">cache miss — new test</td><td class="mono">6 016</td></tr>
+        <tr><td class="mono">#39</td><td>User can complete checkout</td><td class="mono">pl_c8d1 · gen 1 → 2</td>
+          <td class="mono">dependency moved: checkout.submit_order description edited</td><td class="mono">5 204</td></tr>
+        <tr><td class="mono">#31</td><td>User can filter by category</td><td class="mono">pl_a452 · gen 3 → 4</td>
+          <td class="mono">dependency moved: products.apply_filter re-captured</td><td class="mono">5 877</td></tr>
+        <tr><td class="mono">#24</td><td>User can log in with valid credentials</td><td class="mono">pl_9f2c · gen 2 → 3</td>
+          <td class="mono">dependency moved: login.error_text kind TEXT → LINK</td><td class="mono">4 390</td></tr>
+      </tbody>
+    </table>
+    <p class="mono" style="margin-top:10px;font-size:11.5px">Zero re-plans from locator-only changes or unrelated curation —
+      the cache key / dependency fingerprint split is holding.</p>
+  </div>
+</div>
+
+<script>
+// results: 30 launches, each [passed, failed] of 8
+const R = [[5,3],[6,2],[7,1],[5,3],[6,2],[4,4],[7,1],[6,2],[5,3],[8,0],[6,2],[7,1],[5,3],[6,2],[4,4],[7,1],[6,2],[5,3],[6,2],[7,1],[8,0],[6,2],[5,3],[7,1],[6,2],[4,4],[7,1],[6,2],[5,3],[5,3]];
+const bw = 640 / R.length;
+document.getElementById("trend").innerHTML = R.map((d, i) => {
+  const tot = d[0] + d[1], hp = d[0] / tot * 130, hf = d[1] / tot * 130;
+  return `<rect x="${i * bw + 3}" y="${140 - hp}" width="${bw - 6}" height="${hp}" rx="2" fill="var(--ok)"/>
+          <rect x="${i * bw + 3}" y="${140 - hp - hf}" width="${bw - 6}" height="${hf}" rx="2" fill="var(--bad)"/>`;
+}).join("") + `<line x1="0" y1="140" x2="640" y2="140" stroke="var(--line)"/>
+  <line x1="${17 * bw}" y1="0" x2="${17 * bw}" y2="140" stroke="var(--warn)" stroke-dasharray="4 3"/>
+  <text x="${17 * bw + 5}" y="12" font-size="10" fill="var(--warn)" font-family="ui-monospace,monospace">app 1.0</text>`;
+
+// tokens per launch (planning + naming)
+const T = [[6,2],[0,1],[0,0],[4,1],[0,0],[12,3],[0,1],[0,0],[5,1],[0,0],[0,0],[9,2],[0,0],[4,1],[0,0],[0,0],[6,2],[0,1],[15,4],[0,0],[0,1],[0,0],[4,1],[0,0],[9,2],[0,0],[5,1],[0,0],[6,2],[6,2]];
+const tw = 320 / T.length;
+document.getElementById("tokens").innerHTML = T.map((d, i) => {
+  const hp = d[0] / 16 * 120, hn = d[1] / 16 * 120;
+  return `<rect x="${i * tw + 1}" y="${140 - hp}" width="${tw - 2}" height="${hp}" fill="var(--accent)"/>
+          <rect x="${i * tw + 1}" y="${140 - hp - hn}" width="${tw - 2}" height="${hn}" fill="#c7cdea"/>`;
+}).join("") + `<line x1="0" y1="140" x2="320" y2="140" stroke="var(--line)"/>`;
+
+// suite durations: 4 series x 10 points (seconds)
+const S = {
+  checkout: [[28,"#7c8cf8"],[30,],[31,],[29,],[33,],[30,],[28,],[32,],[31,],[30,]],
+  nav: [[24,"#4a5fd9"],[25,],[23,],[26,],[24,],[25,],[26,],[24,],[25,],[26,]],
+  login: [[15,"#a8b2f5"],[16,],[14,],[17,],[15,],[16,],[15,],[18,],[16,],[16,]],
+  catalog: [[12,"#ccd2f9"],[11,],[13,],[12,],[14,],[12,],[11,],[13,],[12,],[13,]],
+};
+document.getElementById("dur").innerHTML = Object.values(S).map((series, si) =>
+  series.map((p, i) => {
+    const h = p[0] / 36 * 130;
+    return `<rect x="${i * 46 + si * 10 + 6}" y="${148 - h}" width="8" height="${h}" rx="2" fill="${series[0][1]}"/>`;
+  }).join("")).join("") + `<line x1="0" y1="148" x2="460" y2="148" stroke="var(--line)"/>`;
+</script>
+</body>
+</html>

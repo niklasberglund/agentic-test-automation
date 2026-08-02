@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal D — Timeline</title>
+<style>
+:root {
+  --bg: #101418; --panel: #171d24; --panel-2: #1e2630; --line: #28323e;
+  --text: #d7e0ea; --muted: #71808f;
+  --ok: #3fca8b; --bad: #f45d5d; --accent: #4dd0e1;
+  --tap: #7c9ff5; --type: #b388f5; --assert: #f5c542; --scroll: #4dd0e1; --wait: #71808f;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text);
+       display: grid; grid-template-rows: 48px 1fr 190px; height: 100vh; }
+
+.top { display: flex; align-items: center; gap: 16px; padding: 0 18px; background: var(--panel);
+       border-bottom: 1px solid var(--line); }
+.top .brand { font-weight: 700; } .top .brand b { color: var(--accent); font-weight: 700; }
+.top select, .top button { background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+       border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 12px; }
+.top nav { display: flex; gap: 2px; margin-left: 10px; }
+.top nav a { color: var(--muted); text-decoration: none; padding: 5px 11px; border-radius: 6px; font-size: 12px; }
+.top nav a.active { background: var(--panel-2); color: var(--accent); }
+.top .env { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.legend { display: flex; gap: 10px; font-size: 11px; color: var(--muted); }
+.legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 4px; }
+
+/* timeline */
+.tl { overflow: auto; display: grid; grid-template-columns: 300px 1fr; grid-auto-rows: min-content; }
+.tl__corner { position: sticky; left: 0; top: 0; z-index: 3; background: var(--panel);
+              border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 8px 14px;
+              font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.ruler { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line);
+         position: relative; height: 32px; }
+.ruler span { position: absolute; top: 8px; font-family: var(--mono); font-size: 10px; color: var(--muted);
+              transform: translateX(-50%); }
+.ruler span::after { content: ""; position: absolute; top: 14px; left: 50%; width: 1px; height: 6px; background: var(--line); }
+.suite-h { grid-column: 1 / -1; background: var(--panel); border-bottom: 1px solid var(--line);
+           padding: 6px 14px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+           position: sticky; left: 0; }
+.rowname { position: sticky; left: 0; z-index: 1; background: var(--bg); border-right: 1px solid var(--line);
+           border-bottom: 1px solid var(--line); padding: 8px 14px; cursor: pointer; }
+.rowname:hover, .rowname.sel { background: var(--panel-2); }
+.rowname .nm { font-size: 12px; display: flex; gap: 7px; align-items: center; }
+.rowname .meta { font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top: 2px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.dot.p { background: var(--ok); } .dot.f { background: var(--bad); }
+.lane { position: relative; border-bottom: 1px solid var(--line); height: 52px; min-width: 900px; }
+.seg { position: absolute; top: 14px; height: 24px; border-radius: 4px; padding: 3px 8px;
+       font-size: 10.5px; font-family: var(--mono); color: #10141c; font-weight: 600;
+       overflow: hidden; white-space: nowrap; cursor: pointer; }
+.seg:hover { filter: brightness(1.15); }
+.seg.failed { background: var(--bad); color: #fff; box-shadow: 0 0 10px rgba(244,93,93,.5); }
+.seg.TAP { background: var(--tap); } .seg.TYPE_TEXT { background: var(--type); }
+.seg.ASSERT { background: var(--assert); } .seg.SCROLL_TO, .seg.SWIPE { background: var(--scroll); }
+.seg.WAIT_FOR_VIEW { background: var(--wait); }
+
+/* bottom inspector */
+.insp { border-top: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 14px 20px;
+        display: grid; grid-template-columns: 1fr auto; gap: 20px; }
+.insp h4 { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 6px; }
+.insp .desc { font-size: 13.5px; margin-bottom: 4px; }
+.insp .mono { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.insp .msg { margin-top: 8px; background: rgba(244,93,93,.1); border: 1px solid rgba(244,93,93,.4);
+             border-radius: 6px; padding: 8px 11px; font-family: var(--mono); font-size: 11.5px; color: #ffb3b3; }
+.phone { width: 96px; border: 1px solid var(--bad); border-radius: 10px; overflow: hidden;
+         background: #f6f6f8; color: #222; font-size: 6px; align-self: start; }
+.phone .bar { background: #22223b; color: #fff; padding: 4px 6px; font-weight: 600; }
+.phone .prod { background: #fff; margin: 4px; border-radius: 4px; padding: 4px; border: 1px solid #e3e3e8; }
+.phone .img { height: 18px; border-radius: 3px; background: #d9dce3; margin-bottom: 3px; }
+.phone .cap { font-size: 8.5px; color: var(--muted); font-family: var(--mono); text-align: center; margin-top: 4px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">agentic<b>/</b>timeline</span>
+  <nav>
+    <a href="index.html" class="active">Timeline</a><a href="runs.html">Runs</a><a href="views.html">Views</a>
+  </nav>
+  <select><option>e2eTest #42 — today 14:02</option><option>e2eTest #41 — yesterday</option></select>
+  <span class="legend"><span><i style="background:var(--tap)"></i>tap</span><span><i style="background:var(--type)"></i>type</span><span><i style="background:var(--scroll)"></i>scroll</span><span><i style="background:var(--assert)"></i>assert</span><span><i style="background:var(--bad)"></i>failed</span></span>
+  <span class="env">My Demo App 1.0 · Pixel 7 Pro · 2m 54s device time</span>
+</header>
+
+<div class="tl" id="tl">
+  <div class="tl__corner">8 tests · sequential on one device</div>
+  <div class="ruler" id="ruler"></div>
+</div>
+
+<footer class="insp" id="insp">
+  <div><h4>Step</h4><p class="mono" style="color:var(--muted)">Click a segment — the failing ones are red.</p></div>
+</footer>
+
+<script>
+// t = seconds from launch start, d = duration s
+const SUITES = [
+  { name: "tests/login.test.md", tests: [
+    { name: "User can log in with valid credentials", st: "p", dur: "18.4s",
+      steps: [["s1 TAP","TAP",0,1.2],["s2 TAP","TAP",1.3,0.9],["s3 TYPE","TYPE_TEXT",2.4,1.8],["s4 TYPE","TYPE_TEXT",4.4,1.6],["s5 TAP","TAP",6.2,1.1],["s6 ASSERT","ASSERT",7.5,2.3]],
+      meta: "pl_9f2c · gen 3 · cache HIT" },
+    { name: "User sees an error with wrong password", st: "p", dur: "14.1s",
+      steps: [["s1 TAP","TAP",11,1.1],["s2 TAP","TAP",12.2,0.9],["s3 TYPE","TYPE_TEXT",13.3,1.7],["s4 TYPE","TYPE_TEXT",15.2,1.5],["s5 TAP","TAP",16.9,1.0],["s6 ASSERT","ASSERT",18.1,2.0]],
+      meta: "pl_31ab · gen 1 · cache HIT" },
+  ]},
+  { name: "tests/catalog.test.md", tests: [
+    { name: "Catalog lists products after launch", st: "p", dur: "9.8s",
+      steps: [["s1 WAIT","WAIT_FOR_VIEW",22,3.1],["s2 ASSERT","ASSERT",25.3,1.4]],
+      meta: "pl_77e0 · gen 2 · cache HIT" },
+    { name: "User can filter by category", st: "f", dur: "22.7s", failIdx: 3,
+      failMsg: "Element 'products.last_product' not found after 5 swipe attempts. View 'products' still showing 4 of 4 items.",
+      steps: [["s1 TAP","TAP",29,1.0],["s2 TAP","TAP",30.2,0.9],["s3 TAP","TAP",31.3,0.9],["s4 SCROLL","SCROLL_TO",32.4,18.0]],
+      meta: "pl_a452 · gen 4 · cache HIT" },
+  ]},
+  { name: "tests/navigation.test.md", tests: [
+    { name: "Every menu entry opens its screen", st: "p", dur: "26.2s",
+      steps: [["s1 TAP","TAP",53,1.1],["s2 TAP","TAP",54.4,0.8],["s3 TAP","TAP",55.5,0.9],["s4 TAP","TAP",56.7,0.9],["s5 TAP","TAP",57.9,1.0],["s6 TAP","TAP",59.2,0.9],["s7 TAP","TAP",60.4,0.9],["s8 TAP","TAP",61.6,1.0],["s9 ASSERT","ASSERT",62.9,2.1]],
+      meta: "pl_20bc · gen 2 · cache HIT" },
+  ]},
+  { name: "tests/checkout.test.md", tests: [
+    { name: "User can add a product to the cart", st: "p", dur: "21.3s",
+      steps: [["s1 TAP","TAP",68,1.3],["s2 TAP","TAP",69.5,1.0],["s3 ASSERT","ASSERT",70.7,1.9]],
+      meta: "pl_5b19 · gen 1 · GENERATED · 4 812 in / 1 204 out" },
+    { name: "User can complete checkout", st: "f", dur: "31.9s", failIdx: 5, capture: true,
+      failMsg: "Element 'checkout.submit_order' not interactable: all 3 locators exhausted. Screen was 'checkout.review' — expected 'checkout.payment'.",
+      steps: [["s1 TAP","TAP",75,1.1],["s2 TAP","TAP",76.3,1.0],["s3 TYPE","TYPE_TEXT",77.5,1.5],["s4 TYPE","TYPE_TEXT",79.2,2.2],["s5 TAP","TAP",81.6,1.1],["s6 TAP","TAP",82.9,10.4]],
+      meta: "pl_c8d1 · gen 2 · cache HIT" },
+  ]},
+  { name: "tests/failure-capture-demo.test.md", tests: [
+    { name: "Catalog shows the wrong product title", st: "f", dur: "15.6s", failIdx: 5, capture: true,
+      failMsg: "Assertion failed: expected text 'Sauce Labs Onesie' but was 'Sauce Labs Backpack'.",
+      steps: [["s1 TAP","TAP",96,1.1],["s2 TAP","TAP",97.3,0.9],["s3 TYPE","TYPE_TEXT",98.4,1.8],["s4 TYPE","TYPE_TEXT",100.4,1.6],["s5 TAP","TAP",102.2,1.0],["s6 ASSERT","ASSERT",103.4,1.4]],
+      meta: "pl_d003 · gen 1 · cache HIT" },
+  ]},
+];
+
+const PX = 9; // px per second
+const tl = document.getElementById("tl");
+document.getElementById("ruler").innerHTML =
+  Array.from({length: 20}, (_, i) => `<span style="left:${i * 10 * PX}px">${i * 10}s</span>`).join("");
+
+SUITES.forEach(s => {
+  tl.insertAdjacentHTML("beforeend", `<div class="suite-h">${s.name}</div>`);
+  s.tests.forEach((t, ti) => {
+    tl.insertAdjacentHTML("beforeend", `
+      <div class="rowname" data-n="${t.name}">
+        <div class="nm"><span class="dot ${t.st}"></span>${t.name}</div>
+        <div class="meta">${t.dur} · ${t.meta}</div>
+      </div>
+      <div class="lane">
+        ${t.steps.map((st, i) => `
+          <div class="seg ${st[1]} ${t.failIdx === i ? "failed" : ""}"
+               style="left:${st[2] * PX}px;width:${Math.max(st[3] * PX, 26)}px"
+               data-test="${t.name}" data-label="${st[0]}" data-dur="${st[3]}s"
+               data-meta="${t.meta}" data-msg="${t.failIdx === i ? t.failMsg : ""}"
+               data-cap="${t.capture && t.failIdx === i ? 1 : ""}">${st[0]}</div>`).join("")}
+      </div>`);
+  });
+});
+
+tl.addEventListener("click", e => {
+  const seg = e.target.closest(".seg");
+  document.querySelectorAll(".rowname.sel").forEach(r => r.classList.remove("sel"));
+  if (!seg) return;
+  document.querySelector(`.rowname[data-n="${seg.dataset.test}"]`)?.classList.add("sel");
+  document.getElementById("insp").innerHTML = `
+    <div>
+      <h4>${seg.dataset.test}</h4>
+      <p class="desc"><b>${seg.dataset.label}</b> · ${seg.dataset.dur}</p>
+      <p class="mono">${seg.dataset.meta}</p>
+      ${seg.dataset.msg ? `<div class="msg">${seg.dataset.msg}</div>` : ""}
+      ${seg.dataset.cap ? `<p class="mono" style="margin-top:6px"><a href="#" style="color:var(--accent)">page source · 3d91…bc · XML</a></p>` : ""}
+    </div>
+    ${seg.dataset.cap ? `<div><div class="phone">
+        <div class="bar">My Demo App</div>
+        <div class="prod"><div class="img"></div></div><div class="prod"><div class="img" style="background:#c9cdd8"></div></div>
+      </div><div class="cap">device capture<br>at failure</div></div>` : ""}`;
+});
+</script>
+</body>
+</html>

@@ -1,8 +1,10 @@
 # agentic-testing-framework
 
 Kotlin/Gradle multi-module backend + a Vite/React web frontend. The backend keeps an
-element repository of app screens ("views") captured from a device via Appium; the web
-UI is where views and elements get named.
+element repository of app screens ("views") captured from a device via Appium and a
+history of the runs planned against it; the web UI is a **test report** over that
+history, with the repository — where views and elements get named — as one of its
+sections.
 
 ## Modules
 
@@ -39,7 +41,9 @@ cd web && npm install && npm run build
 cd web && npm run dev
 ```
 
-Open **http://localhost:5173** — `/` redirects to `/views`.
+Open **http://localhost:5173** — `/` redirects to `/dashboard`. See
+[The web UI is a test report](#the-web-ui-is-a-test-report) for the five sections and
+what each of them can and cannot answer today.
 
 Vite proxies `/api` → `http://localhost:8080` (override with `BACKEND_URL`), so the
 frontend needs no base-URL config.
@@ -631,7 +635,8 @@ tools without drifting from what will actually run. There is one manifest, and i
 is its consumer.
 
 `ToolCatalog` writes down what arrived, per app version, and `GET
-/api/app-versions/{id}/tools` serves it to the web UI's **tools** section. That table is a
+/api/app-versions/{id}/tools` serves it to the web UI's **Repository → tools** section
+(`/repository/tools`). That table is a
 **mirror, not a registry**: nothing grounds against it, rows are never deleted, and there is
 no write route. A tool deleted from the suite therefore stays listed with an old
 `lastSeenAt` — plans that name it are still stored, and "this used to be a tool" is exactly
@@ -690,11 +695,67 @@ tool itself (throw). `ToolResult` is a data class precisely so it can gain a str
 without breaking every implementation, but naming a prior step's output in the DSL is a
 separate design question.
 
+## The web UI is a test report
+
+The frontend implements **B2 — Dashboard**, chosen from the mockups in `design-proposals/`.
+The organising unit is a *launch* (one invocation of the suite) and the five sections are:
+
+| Route | Answers |
+| --- | --- |
+| `/dashboard` | is it OK right now, and where do I look — summary and routing only, no filters |
+| `/launches` | each execution, expandable to its runs; `/runs/{id}` is the storyboard |
+| `/tests` | each test case over time — pass rate, trend, streak; `/tests/{testKey}` is one test |
+| `/analytics` | trends and why — results over time, worst tests, token spend, the re-plan log |
+| `/repository` | the ground truth: views, elements, captures, and `/repository/tools` |
+
+The repository lives *inside* the report rather than beside it, because a failing test and
+the screen it failed on are one investigation — the storyboard links into it and analytics
+sends you there when an element's locators decay. Its sub-pages are a `.subnav`, not top-level
+entries: the top nav is five and stays five, or it stops being an architecture and becomes a
+list of features.
+
+**Pre-B2 URLs redirect** (`/views`, `/views/:id`, `/tools`, `/runs`) — a view detail page is
+the sort of link people paste to each other.
+
+### The design it replaced is preserved, not deleted
+
+`design-proposals/proposal-i-inspector/` holds the previous UI — dark, hairline, one signal
+colour meaning "this is the element you are looking at" — as a runnable static site whose
+`inspector.css` is a **byte-identical copy** of the old `web/src/styles.css`. It is there so
+its parts can be lifted back without archaeology. One of them already was: the screenshot
+canvas (`.canvas`, `.box`, `.box__readout`) survived the rewrite nearly intact, because
+close, precise work on a single screen is exactly what it was good at and that job did not
+change.
+
+### Skeletons, not fake data
+
+B2 is designed around data the backend does not report: launches, durations, tags, token
+spend, re-plan provenance. Most of the report survives that, because a test's history is its
+own runs — pass rate, trend, streak, and the newly-failing / newly-fixed / still-failing
+deltas are all derived client-side in `web/src/report/derive.ts` from the one
+`GET /api/execution-runs` the list already loads.
+
+What cannot be derived renders as a **`<Pending>` panel** (`web/src/components/Pending.tsx`):
+dashed and hatched, naming the exact wire field it waits on and pointing at
+**[REPORTINGPLAN.md](REPORTINGPLAN.md)**, which specifies all of it. Rules:
+
+- **Never a plausible number.** A report that invents a figure teaches you to distrust the
+  figures that are real. This is the same distinction `SnapshotResult.tokenUsage` draws
+  between null and zero.
+- **Never styled as an error or a spinner.** Nothing failed and nothing is on its way; a
+  pending panel is deliberately empty, and has to read that way.
+- **Names are guardrails.** Where a derived figure is *close to* what B2 wanted but not the
+  same question, it is named for what it actually is — `latestPerTest`, not `latestLaunch`,
+  so no page can quietly present one as the other. Every run today is in the **ad-hoc**
+  bucket, which is not a placeholder: it is the bucket B2 designed for runs with no launch,
+  and it is an accurate picture of the backend.
+- Deleting a `<Pending>` is the entire migration when its field starts arriving.
+
 ## Visualizing runs
 
 `POST /api/execution-runs` is written by `test-library` after every run, pass or fail;
-`GET /api/execution-runs` and `/{id}` read it back for `/runs` and `/runs/{id}` in the web
-UI. Runs are **history** — once reported a run never changes, so the frontend hooks
+`GET /api/execution-runs` and `/{id}` read it back for `/launches` and `/runs/{id}` in the
+web UI. Runs are **history** — once reported a run never changes, so the frontend hooks
 (`web/src/api/runs.ts`) never invalidate or refetch, and there is no mutation path.
 
 The read model joins three things the DB keeps apart: the run row, the stored `planJson`

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B2 — Test cases</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.head h1 { font-size: 20px; }
+.head span { color: var(--muted); font-size: 12.5px; }
+.toolbar { display: flex; gap: 8px; margin: 14px 0 18px; align-items: center; flex-wrap: wrap; }
+.toolbar input { border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+                 padding: 7px 12px; font: inherit; width: 240px; }
+.chip { border: 1px solid var(--line); background: var(--card); border-radius: 14px;
+        padding: 4px 13px; font-size: 12.5px; cursor: pointer; color: var(--muted); }
+.chip.on { border-color: var(--accent); color: var(--accent); background: #eef0fd; }
+.toolbar .right { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+     letter-spacing: .05em; padding: 9px 14px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+td { padding: 11px 14px; border-bottom: 1px solid #eef1f5; vertical-align: middle; }
+tbody tr { cursor: pointer; } tbody tr:hover td { background: #f7f8fc; }
+tbody tr:last-child td { border-bottom: 0; }
+.key .nm { font-weight: 600; }
+.key .suite { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 1px; }
+.tag { font-size: 10.5px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line);
+       border-radius: 4px; padding: 1px 6px; margin-right: 4px; white-space: nowrap; }
+.badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 4px; letter-spacing: .04em; }
+.badge.PASSED { background: #e2f5ec; color: var(--ok); }
+.badge.FAILED { background: #fbe5e8; color: var(--bad); }
+.badge.FLAKY { background: #fdf3dc; color: var(--warn); }
+.mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.ratebar { height: 6px; border-radius: 3px; background: #eef1f5; overflow: hidden; width: 100px;
+           display: inline-block; vertical-align: middle; }
+.ratebar i { display: block; height: 100%; background: var(--ok); }
+.ratebar.mid i { background: var(--warn); } .ratebar.low i { background: var(--bad); }
+.trend { display: flex; gap: 3px; }
+.trend i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.trend i.f { background: var(--bad); }
+.plan { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.plan b { color: var(--accent); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html">Dashboard</a><a href="index.html">Launches</a><a href="tests.html" class="active">Test cases</a><a href="analytics.html">Analytics</a>
+    <a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="head"><h1>Test cases</h1><span>the registry — health across launches, not just the latest run</span></div>
+
+  <div class="toolbar">
+    <input placeholder="Filter by name or suite…">
+    <span class="chip on">failing</span><span class="chip on">flaky</span><span class="chip on">passing</span>
+    <span style="width:10px"></span>
+    <span class="chip">smoke</span><span class="chip">auth</span><span class="chip">catalog</span>
+    <span class="chip">checkout</span><span class="chip">demo</span>
+    <span class="right">sorted by worst pass rate · window: 14 launches</span>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead><tr>
+        <th>Test case</th><th>Tags</th><th>Latest</th><th>Pass rate · 14 launches</th>
+        <th>Trend</th><th>Avg duration</th><th>Plan</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const TESTS = [
+  { n: "Catalog shows the wrong product title", s: "tests/failure-capture-demo.test.md", tags: ["demo"],
+    latest: "FAILED", rate: 12, trend: "ffffffffffffff", dur: "15.4s", plan: ["pl_d003", 1], flaky: false },
+  { n: "User can complete checkout", s: "tests/checkout.test.md", tags: ["checkout"],
+    latest: "FAILED", rate: 43, trend: "pfppfppfpfpfff", dur: "29.8s", plan: ["pl_c8d1", 2], flaky: false },
+  { n: "User can filter by category", s: "tests/catalog.test.md", tags: ["catalog"],
+    latest: "FAILED", rate: 71, trend: "pfppfppfppfppf", dur: "16.3s", plan: ["pl_a452", 4], flaky: true },
+  { n: "User can add a product to the cart", s: "tests/checkout.test.md", tags: ["checkout"],
+    latest: "PASSED", rate: 86, trend: "pppppfpppppppp", dur: "20.9s", plan: ["pl_5b19", 1], flaky: false },
+  { n: "Every menu entry opens its screen", s: "tests/navigation.test.md", tags: ["smoke","nav"],
+    latest: "PASSED", rate: 93, trend: "ppppppppppppfp", dur: "25.0s", plan: ["pl_20bc", 2], flaky: false },
+  { n: "User can log in with valid credentials", s: "tests/login.test.md", tags: ["smoke","auth"],
+    latest: "PASSED", rate: 93, trend: "pppfppppppfppp", dur: "16.2s", plan: ["pl_9f2c", 3], flaky: true },
+  { n: "Catalog lists products after launch", s: "tests/catalog.test.md", tags: ["smoke","catalog"],
+    latest: "PASSED", rate: 100, trend: "pppppppppppppp", dur: "9.6s", plan: ["pl_77e0", 2], flaky: false },
+  { n: "User sees an error with wrong password", s: "tests/login.test.md", tags: ["auth"],
+    latest: "PASSED", rate: 100, trend: "pppppppppppppp", dur: "14.0s", plan: ["pl_31ab", 1], flaky: false },
+];
+document.getElementById("rows").innerHTML = TESTS.map(t => `
+  <tr onclick="location='test.html'">
+    <td class="key"><span class="nm">${t.n}</span><span class="suite">${t.s}</span></td>
+    <td>${t.tags.map(x => `<span class="tag">${x}</span>`).join("")}</td>
+    <td><span class="badge ${t.latest}">${t.latest}</span>${t.flaky ? ' <span class="badge FLAKY">FLAKY</span>' : ""}</td>
+    <td><span class="ratebar ${t.rate < 50 ? "low" : t.rate < 85 ? "mid" : ""}"><i style="width:${t.rate}%"></i></span>
+        <span class="mono"> ${t.rate}%</span></td>
+    <td><span class="trend">${[...t.trend].map(x => `<i class="${x === "f" ? "f" : ""}"></i>`).join("")}</span></td>
+    <td class="mono">${t.dur}</td>
+    <td class="plan"><b>${t.plan[0]}</b> · gen ${t.plan[1]}</td>
+  </tr>`).join("");
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => c.classList.toggle("on"));
+</script>
+</body>
+</html>

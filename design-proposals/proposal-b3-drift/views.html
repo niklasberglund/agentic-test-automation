@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B3 — Views</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; flex-wrap: wrap; }
+.head h1 { font-size: 20px; }
+.sub { color: var(--muted); font-size: 12.5px; margin-bottom: 16px; }
+.picker { border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+          padding: 7px 12px; font: inherit; }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+       padding: 7px 14px; font: inherit; cursor: pointer; color: var(--text); }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn--accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.session { display: flex; align-items: center; gap: 14px; background: var(--card);
+           border: 1px solid var(--line); border-radius: 10px; padding: 13px 18px; margin-bottom: 20px; }
+.session .live { width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+                 box-shadow: 0 0 8px rgba(31,157,99,.7); }
+.session .mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.session .right { margin-left: auto; display: flex; gap: 8px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+.card-slot { position: relative; }
+.vcard { display: block; text-decoration: none; color: inherit; background: var(--card);
+         border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.vcard:hover { border-color: var(--accent); box-shadow: 0 4px 16px rgba(74,95,217,.12); }
+.vcard__frame { aspect-ratio: 9/16; max-height: 290px; overflow: hidden; border-bottom: 1px solid var(--line); }
+.vcard__meta { padding: 9px 12px; }
+.vcard__slug { font-family: var(--mono); font-size: 12.5px; font-weight: 600; }
+.vcard__sub { color: var(--muted); font-size: 11.5px; display: flex; justify-content: space-between; margin-top: 2px; }
+.vcard__fresh { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 6px;
+                border-top: 1px solid #eef1f5; padding-top: 6px; display: grid; gap: 2px; }
+.vcard__fresh .stale { color: var(--warn); }
+.vcard__fresh .weak { color: var(--bad); }
+.vcard__delete { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 6px;
+                 border: 1px solid var(--line); background: rgba(255,255,255,.92); color: var(--muted);
+                 cursor: pointer; opacity: 0; transition: .15s; }
+.card-slot:hover .vcard__delete { opacity: 1; }
+.vcard__delete:hover { color: var(--bad); border-color: var(--bad); }
+
+.ph { font-size: 9px; color: #222; background: #f6f6f8; height: 100%; }
+.ph .stat { background: #fff; color: #555; padding: 3px 9px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 7px 10px; font-weight: 600; font-size: 10px; }
+.ph .body { padding: 7px; }
+.menu-item { background: #fff; border: 1px solid #e3e3e8; border-radius: 5px; padding: 6px 8px; margin-bottom: 5px; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 5px; padding: 6px 8px; margin-bottom: 6px; color: #888; }
+.btnP { background: #22223b; color: #fff; border-radius: 5px; padding: 7px; text-align: center; font-weight: 600; }
+.prod { background: #fff; margin-bottom: 6px; border-radius: 6px; padding: 6px; border: 1px solid #e3e3e8; }
+.prod .img { height: 30px; border-radius: 4px; background: #d9dce3; margin-bottom: 4px; }
+.prod .nm { font-weight: 600; } .prod .pr { color: #2f7d4f; }
+.prodrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cartrow { display: flex; gap: 6px; background: #fff; border: 1px solid #e3e3e8; border-radius: 6px; padding: 6px; margin-bottom: 6px; align-items: center; }
+.cartrow .img { width: 26px; height: 26px; border-radius: 4px; background: #d9dce3; flex: none; }
+.total { text-align: right; font-weight: 700; padding: 4px 2px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html">Dashboard</a><a href="index.html">Drift</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a>
+    <a href="views.html" class="active">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="head">
+    <h1>Repository</h1>
+    <select class="picker"><option>My Demo App</option></select>
+    <select class="picker"><option>1.0</option><option>0.9</option></select>
+    <button class="btn">+ app</button>
+    <button class="btn">+ version</button>
+  </div>
+  <p class="sub">The ground truth the plans ground on. Each card says how fresh that truth is —
+    capture age, what the last re-capture changed, and how many elements are decaying.</p>
+
+  <div class="session">
+    <span class="live"></span>
+    <div><b>Device session live</b> · <span class="mono">Pixel 7 Pro · Android 34 · appium 127.0.0.1:4723 · 6 captures</span></div>
+    <div class="right">
+      <button class="btn btn--accent">Capture view</button>
+      <button class="btn">End session</button>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const SCREENS = {
+  catalog: `<div class="prodrow"><div class="prod"><div class="img"></div><div class="nm">Sauce Labs Backpack</div><div class="pr">$ 29.99</div></div>
+            <div class="prod"><div class="img" style="background:#c9cdd8"></div><div class="nm">Sauce Labs Bike Light</div><div class="pr">$ 9.99</div></div>
+            <div class="prod"><div class="img" style="background:#cfd3dd"></div><div class="nm">Bolt T-Shirt</div><div class="pr">$ 15.99</div></div>
+            <div class="prod"><div class="img" style="background:#d5d8e0"></div><div class="nm">Fleece Jacket</div><div class="pr">$ 49.99</div></div></div>`,
+  nav: `<div class="menu-item">Catalog</div><div class="menu-item">Webview</div><div class="menu-item">Log In</div><div class="menu-item">Cart <span style="float:right;background:#22223b;color:#fff;border-radius:8px;padding:0 6px">1</span></div><div class="menu-item">About</div>`,
+  login: `<div class="field">bob@example.com</div><div class="field">••••••</div><div class="btnP">Login</div>`,
+  product: `<div class="prod"><div class="img" style="height:90px"></div><div class="nm">Sauce Labs Backpack</div><div class="pr">$ 29.99</div></div>
+            <div class="menu-item">★ ★ ★ ★ ☆</div><div class="btnP">Add to cart</div>`,
+  cart: `<div class="cartrow"><div class="img"></div><div><div class="nm" style="font-weight:600">Sauce Labs Backpack</div><div class="pr" style="color:#2f7d4f">$ 29.99</div></div></div>
+         <div class="total">Total: $ 29.99</div><div class="btnP">Proceed to checkout</div>`,
+  checkout: `<div class="field">Bob Example</div><div class="field">4111 1111 1111 1111</div><div class="field">03 / 28</div><div class="btnP">Review order</div>`,
+};
+// slug, desc, elements, ref'd, capture age (days, null=stale), delta on last re-capture, weak elements
+const VIEWS = [
+  ["checkout", "Checkout payment form", 9, "referenced by 1 plan", 9, "+0", 2],
+  ["cart", "Shopping cart", 6, "referenced by 2 plans", 14, "+0", 0],
+  ["products", "Product catalog grid", 24, "referenced by 5 plans", 3, "+6", 1],
+  ["catalog", "Catalog with filter bar", 9, "referenced by 5 plans", 5, "+1", 1],
+  ["nav", "Navigation menu drawer", 6, "referenced by 7 plans", 2, "+0", 0],
+  ["login", "Login form", 7, "referenced by 4 plans", 1, "+0", 0],
+];
+document.getElementById("grid").innerHTML = VIEWS.map(([slug, desc, n, ref, age, delta, weak]) => `
+  <div class="card-slot">
+    <a class="vcard" href="view.html">
+      <div class="vcard__frame"><div class="ph">
+        <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+        <div class="bar">My Demo App</div>
+        <div class="body">${SCREENS[slug]}</div>
+      </div></div>
+      <div class="vcard__meta">
+        <span class="vcard__slug">${slug}</span>
+        <span class="vcard__sub"><span>${n} elements</span><span>${ref}</span></span>
+        <div class="vcard__fresh">
+          <span>last capture <span class="${age >= 7 ? "stale" : ""}">${age}d ago</span> · re-capture ${delta} elements</span>
+          ${weak ? `<span class="weak">✦ ${weak} weak element${weak > 1 ? "s" : ""} — fallback in use</span>` : `<span>all locators healthy</span>`}
+        </div>
+      </div>
+    </a>
+    <button class="vcard__delete" title="Delete view">✕</button>
+  </div>`).join("");
+</script>
+</body>
+</html>

@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal I — Inspector · views</title>
+<!-- inspector.css first, then fonts.css: fonts.css re-points --display/--mono at the
+     CDN family names, and the later declaration has to win. -->
+<link rel="stylesheet" href="inspector.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+
+<div class="shell">
+  <aside class="side">
+    <a href="index.html" class="side__mark mono">element<span>/</span>repository</a>
+    <nav class="side__nav">
+      <a class="side__link mono side__link--on" href="index.html">views</a>
+      <a class="side__link mono" href="tools.html">tools</a>
+      <a class="side__link mono" href="runs.html">runs</a>
+    </nav>
+  </aside>
+
+  <div class="shell__main">
+    <header class="rail">
+      <select class="picker" aria-label="App"><option>My Demo App</option></select>
+      <button class="btn btn--rail">+ app</button>
+      <select class="picker" aria-label="App version"><option>1.0</option><option>0.9</option></select>
+      <button class="btn btn--rail">+ version</button>
+    </header>
+
+    <main class="page">
+      <form class="capture capture--live">
+        <div class="capture__row">
+          <span class="eyebrow">Device</span>
+          <span class="capture__live mono"><span class="capture__dot"></span>Pixel 7 Pro</span>
+          <input class="inline__input capture__slug" placeholder="name this screen, e.g. login" value="">
+          <button type="button" class="btn btn--primary">Capture view</button>
+          <button type="button" class="btn" title="Read the screen, scroll, and read again — one view holding the whole screen">Capture scrollable view</button>
+          <button type="button" class="btn btn--quiet">End session</button>
+        </div>
+        <p class="capture__msg">
+          <span class="capture__ok mono">11 frames · 24 elements — reached the end of the screen</span>
+        </p>
+      </form>
+
+      <div class="page__head">
+        <h1 class="eyebrow">Views</h1>
+        <span class="count">6</span>
+      </div>
+
+      <div class="grid">
+
+        <div class="card-slot">
+          <a class="card" href="view.html">
+            <div class="card__frame">
+              <div class="ph">
+                <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+                <div class="ph__bar">My Demo App</div>
+                <div class="ph__body">
+                  <div class="m-logo">My Demo App</div>
+                  <div class="m-field m-field--filled">bob@example.com</div>
+                  <div class="m-field">••••••</div>
+                  <div class="m-btn">Login</div>
+                  <div class="m-err">Provided credentials do not match any user.</div>
+                  <div class="m-spacer"></div>
+                </div>
+              </div>
+            </div>
+            <div class="card__meta"><span class="card__slug">login</span><span class="count">5</span></div>
+          </a>
+          <button class="card__delete" title="Delete view">✕</button>
+        </div>
+
+        <div class="card-slot">
+          <a class="card" href="view.html">
+            <div class="card__frame">
+              <div class="ph">
+                <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+                <div class="ph__bar">Products</div>
+                <div class="ph__body">
+                  <div class="m-grid">
+                    <div class="m-prod"><div class="m-img"></div><div class="m-title">Sauce Labs Backpack</div><div class="m-price">$ 29.99</div></div>
+                    <div class="m-prod"><div class="m-img"></div><div class="m-title">Bike Light</div><div class="m-price">$ 9.99</div></div>
+                    <div class="m-prod"><div class="m-img"></div><div class="m-title">Bolt T-Shirt</div><div class="m-price">$ 15.99</div></div>
+                    <div class="m-prod"><div class="m-img"></div><div class="m-title">Fleece Jacket</div><div class="m-price">$ 49.99</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- The tall badge: a stitched scrolling capture, cropped to its top screenful. -->
+            <span class="card__scrollable" title="Scrolling capture — taller than one screen"><span>↕</span> scrollable</span>
+            <div class="card__meta"><span class="card__slug">catalog</span><span class="count">24</span></div>
+          </a>
+          <button class="card__delete" title="Delete view">✕</button>
+        </div>
+
+        <div class="card-slot">
+          <a class="card" href="view.html">
+            <div class="card__frame">
+              <div class="ph">
+                <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+                <div class="ph__bar">Menu</div>
+                <div class="ph__body">
+                  <div class="m-menu">Catalog</div>
+                  <div class="m-menu">Webview</div>
+                  <div class="m-menu">Log In</div>
+                  <div class="m-menu">Cart</div>
+                  <div class="m-menu">About</div>
+                  <div class="m-spacer"></div>
+                </div>
+              </div>
+            </div>
+            <div class="card__meta"><span class="card__slug">nav</span><span class="count">6</span></div>
+          </a>
+          <button class="card__delete" title="Delete view">✕</button>
+        </div>
+
+        <div class="card-slot">
+          <a class="card" href="view.html">
+            <div class="card__frame">
+              <div class="ph">
+                <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+                <div class="ph__bar">Product</div>
+                <div class="ph__body">
+                  <div class="m-img" style="aspect-ratio:1/1"></div>
+                  <div class="m-title">Sauce Labs Backpack</div>
+                  <div class="m-price">$ 29.99</div>
+                  <div class="m-menu">★ ★ ★ ★ ☆</div>
+                  <div class="m-spacer"></div>
+                  <div class="m-btn">Add to cart</div>
+                </div>
+              </div>
+            </div>
+            <div class="card__meta"><span class="card__slug">product</span><span class="count">8</span></div>
+          </a>
+          <button class="card__delete" title="Delete view">✕</button>
+        </div>
+
+        <div class="card-slot">
+          <a class="card" href="view.html">
+            <div class="card__frame">
+              <div class="ph">
+                <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+                <div class="ph__bar">Cart</div>
+                <div class="ph__body">
+                  <div class="m-row"><div class="m-img"></div><div><div class="m-title">Sauce Labs Backpack</div><div class="m-price">$ 29.99</div></div></div>
+                  <div class="m-total">Total: $ 29.99</div>
+                  <div class="m-spacer"></div>
+                  <div class="m-btn">Proceed to checkout</div>
+                </div>
+              </div>
+            </div>
+            <div class="card__meta"><span class="card__slug">cart</span><span class="count">6</span></div>
+          </a>
+          <button class="card__delete" title="Delete view">✕</button>
+        </div>
+
+        <div class="card-slot">
+          <a class="card" href="view.html">
+            <div class="card__frame">
+              <span class="card__frame--empty">no capture</span>
+            </div>
+            <div class="card__meta"><span class="card__slug">checkout</span><span class="count">9</span></div>
+          </a>
+          <button class="card__delete" title="Delete view">✕</button>
+        </div>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+</body>
+</html>

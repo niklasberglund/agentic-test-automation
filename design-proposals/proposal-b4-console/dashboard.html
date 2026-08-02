@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B4 — Console · Dashboard</title>
+<style>
+:root {
+  --bg: #0e1117; --card: #161b24; --line: #262d3a; --line-soft: #1d2330;
+  --text: #e6e9ef; --muted: #8b94a3;
+  --ok: #3fb97f; --bad: #e5534b; --warn: #d9a13b; --accent: #7c8cf8;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: rgba(124,140,248,.15); color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 26px 28px 60px; }
+h1 { font-size: 20px; margin-bottom: 4px; }
+.sub { color: var(--muted); font-size: 12.5px; margin-bottom: 20px; }
+
+/* verdict */
+.verdict { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+           padding: 22px 26px; display: flex; align-items: center; gap: 26px; margin-bottom: 14px;
+           border-left: 5px solid var(--bad); box-shadow: 0 0 22px rgba(229,83,75,.08); }
+.verdict .launch-id { font: 600 13px var(--mono); color: var(--muted); }
+.verdict h2 { font-size: 24px; margin: 2px 0; }
+.verdict h2 .ok { color: var(--ok); } .verdict h2 .bad { color: var(--bad); }
+.verdict .line { color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+.verdict .go { margin-left: auto; flex: none; }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+       padding: 7px 14px; font: inherit; cursor: pointer; color: var(--text); text-decoration: none; font-size: 13px; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* needs attention */
+.attn { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.acard { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 15px 17px; }
+.acard h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }
+.acard.new h3 { color: var(--bad); } .acard.fixed h3 { color: var(--ok); } .acard.still h3 { color: var(--warn); }
+.aitem { display: block; text-decoration: none; color: inherit; padding: 8px 10px; border-radius: 7px;
+         margin: 0 -10px 4px; }
+.aitem:hover { background: #1c2230; }
+.aitem .nm { font-weight: 600; font-size: 13px; }
+.aitem .why { font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
+.aitem .why b { font-weight: 500; }
+.acard .none { color: var(--muted); font-size: 12.5px; font-style: italic; }
+
+/* lower row */
+.lower { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+           margin-bottom: 10px; display: flex; }
+.card h3 a { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 12px;
+             color: var(--accent); text-decoration: none; font-weight: 500; }
+.glance { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line);
+          border-radius: 8px; overflow: hidden; }
+.glance a { display: flex; align-items: center; gap: 10px; background: var(--card); padding: 11px 14px;
+            text-decoration: none; color: inherit; font-size: 13px; }
+.glance a:hover { background: #1c2230; }
+.glance .ic { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+              font-size: 12px; flex: none; }
+.glance .lbl { color: var(--muted); font-size: 12px; display: block; }
+.glance .v { font-weight: 600; }
+.glance .arr { margin-left: auto; color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html" class="active">Dashboard</a><a href="index.html">Launches</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <h1>Dashboard</h1>
+  <p class="sub">The ten-second answer. Everything here links to the page that owns the details — nothing here has filters.</p>
+
+  <div class="verdict">
+    <div>
+      <span class="launch-id">latest launch · e2eTest #42 · 2h ago</span>
+      <h2><span class="ok">5 passed</span> · <span class="bad">3 failed</span></h2>
+      <span class="line">2m 54s device time · plan cache 7/8 · 6 016 tokens · My Demo App 1.0</span>
+    </div>
+    <div class="go"><a class="btn" href="index.html">open launch →</a></div>
+  </div>
+
+  <div class="attn">
+    <div class="acard new">
+      <h3>✗ Newly failing — since #41</h3>
+      <a class="aitem" href="test.html">
+        <span class="nm">User can filter by category</span>
+        <div class="why">passed #41 → <b>failed #42 at s4</b> · SCROLL_TO · element not found</div>
+      </a>
+      <a class="aitem" href="test.html">
+        <span class="nm">User can add a product to the cart — watch it</span>
+        <div class="why">passed, but its plan was <b>generated this launch</b> (gen 1, 6 016 tokens)</div>
+      </a>
+    </div>
+    <div class="acard fixed">
+      <h3>✓ Newly fixed — since #41</h3>
+      <a class="aitem" href="test.html">
+        <span class="nm">User can log in with valid credentials</span>
+        <div class="why">failed #41 at s5 → <b>passed #42</b> · 18.4s, clean 6/6</div>
+      </a>
+    </div>
+    <div class="acard still">
+      <h3>≈ Still failing</h3>
+      <a class="aitem" href="test.html">
+        <span class="nm">User can complete checkout</span>
+        <div class="why"><b>3 launches straight at s6</b> · checkout.submit_order locators exhausted</div>
+      </a>
+      <a class="aitem" href="test.html">
+        <span class="nm">Catalog shows the wrong product title</span>
+        <div class="why"><b>8 launches straight</b> · assert mismatch — looks like a real app regression</div>
+      </a>
+    </div>
+  </div>
+
+  <div class="lower">
+    <div class="card">
+      <h3>Suite health — 30 launches <a href="analytics.html">analytics →</a></h3>
+      <svg viewBox="0 0 640 90" width="100%" height="90" id="spark"></svg>
+      <p class="mono" style="margin-top:6px">pass rate 68.2% over the window, ▲ 6.1 vs the previous 30 · app 0.9 → 1.0 at #18</p>
+    </div>
+    <div class="card">
+      <h3>At a glance</h3>
+      <div class="glance">
+        <a href="tests.html">
+          <span class="ic" style="background:rgba(217,161,59,.16)">⚡</span>
+          <span><span class="v">2 flaky tests</span><span class="lbl">filter-by-category · login-valid</span></span>
+          <span class="arr">→</span>
+        </a>
+        <a href="view.html">
+          <span class="ic" style="background:rgba(229,83,75,.16)">✦</span>
+          <span><span class="v">checkout.submit_order</span><span class="lbl">weakest element · locator health 12 ok / 9 fail</span></span>
+          <span class="arr">→</span>
+        </a>
+        <a href="analytics.html">
+          <span class="ic" style="background:rgba(124,140,248,.16)">◔</span>
+          <span><span class="v">18.2k tokens this week</span><span class="lbl">cache hit rate 91.4% · ≈ $0.55</span></span>
+          <span class="arr">→</span>
+        </a>
+        <a href="views.html">
+          <span class="ic" style="background:rgba(63,185,127,.16)">▣</span>
+          <span><span class="v">6 views · 45 elements</span><span class="lbl">repository · last capture 3 days ago</span></span>
+          <span class="arr">→</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const R = [[5,3],[6,2],[7,1],[5,3],[6,2],[4,4],[7,1],[6,2],[5,3],[8,0],[6,2],[7,1],[5,3],[6,2],[4,4],[7,1],[6,2],[5,3],[6,2],[7,1],[8,0],[6,2],[5,3],[7,1],[6,2],[4,4],[7,1],[6,2],[5,3],[5,3]];
+const bw = 640 / R.length;
+document.getElementById("spark").innerHTML = R.map((d, i) => {
+  const tot = d[0] + d[1], hp = d[0] / tot * 72, hf = d[1] / tot * 72;
+  return `<rect x="${i * bw + 3}" y="${80 - hp}" width="${bw - 6}" height="${hp}" rx="2" fill="var(--ok)"/>
+          <rect x="${i * bw + 3}" y="${80 - hp - hf}" width="${bw - 6}" height="${hf}" rx="2" fill="var(--bad)"/>`;
+}).join("") + `<line x1="0" y1="80" x2="640" y2="80" stroke="var(--line)"/>`;
+</script>
+</body>
+</html>

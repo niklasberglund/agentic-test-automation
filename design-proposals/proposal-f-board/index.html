@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal F — Health board</title>
+<style>
+:root {
+  --bg: #eef1f6; --col: #e2e7f0; --card: #fff; --line: #d8dee9; --text: #232838; --muted: #707a8c;
+  --ok: #22a06b; --bad: #e2483d; --warn: #cf9a13; --accent: #6554c0;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text);
+       display: grid; grid-template-rows: 56px 1fr; height: 100vh; }
+.top { display: flex; align-items: center; gap: 18px; padding: 0 22px; background: var(--accent); color: #fff; }
+.top .brand { font-weight: 700; }
+.top nav { display: flex; gap: 4px; }
+.top nav a { color: rgba(255,255,255,.75); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.top nav a.active { background: rgba(255,255,255,.16); color: #fff; }
+.top select { margin-left: auto; background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.3);
+              border-radius: 6px; padding: 6px 10px; font: inherit; }
+.top select option { color: var(--text); }
+
+.board { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; padding: 20px 22px 40px;
+         overflow-x: auto; align-items: start; }
+.col { background: var(--col); border-radius: 12px; padding: 12px; min-width: 300px;
+       max-height: calc(100vh - 96px); overflow-y: auto; }
+.col__h { display: flex; align-items: center; gap: 8px; padding: 2px 6px 12px; font-weight: 700; font-size: 13.5px; }
+.col__h .count { background: rgba(35,40,56,.1); border-radius: 10px; padding: 0 9px;
+                 font-size: 12px; font-weight: 600; }
+.col__h .hint { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--muted); }
+.col.failed .col__h { color: var(--bad); } .col.flaky .col__h { color: var(--warn); } .col.passing .col__h { color: var(--ok); }
+
+.tcard { background: var(--card); border-radius: 9px; padding: 12px 13px; margin-bottom: 10px;
+         box-shadow: 0 1px 3px rgba(35,40,56,.12); cursor: pointer; border-top: 3px solid transparent; }
+.tcard:hover { box-shadow: 0 4px 14px rgba(35,40,56,.18); }
+.col.failed .tcard { border-top-color: var(--bad); }
+.col.flaky .tcard { border-top-color: var(--warn); }
+.col.passing .tcard { border-top-color: var(--ok); }
+.tcard .suite { font: 10.5px var(--mono); color: var(--muted); }
+.tcard .nm { font-weight: 600; margin: 3px 0 8px; }
+.tcard .msg { font: 11px var(--mono); color: var(--bad); background: #fdeeed; border-radius: 5px;
+              padding: 6px 8px; margin-bottom: 8px; }
+.tcard .foot { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.tag { border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font: 10px var(--mono); }
+.tcard .foot .dur { margin-left: auto; font-family: var(--mono); }
+/* trend dots: last 8 launches */
+.trend { display: flex; gap: 3px; }
+.trend i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.trend i.f { background: var(--bad); }
+/* mini storyboard thumbnails */
+.mini { display: flex; gap: 4px; margin: 8px 0; }
+.mini div { width: 26px; height: 44px; border: 1px solid var(--line); border-radius: 4px; background: #fff;
+            position: relative; overflow: hidden; }
+.mini div::before { content: ""; position: absolute; inset: 4px 3px auto; height: 5px; border-radius: 2px;
+                    background: #22223b; }
+.mini div::after { content: ""; position: absolute; inset: 12px 3px 4px; border-radius: 2px;
+                   background: repeating-linear-gradient(#eceef3 0 5px, transparent 5px 9px); }
+.mini div.f { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+.plan { font: 10px var(--mono); color: var(--muted); margin-top: 6px; }
+.plan b { color: var(--accent); font-weight: 500; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">agentic/<b>board</b></span>
+  <nav>
+    <a href="index.html" class="active">Board</a><a href="runs.html">Runs</a><a href="views.html">Views</a>
+  </nav>
+  <select><option>e2eTest #42 — today 14:02 · My Demo App 1.0</option><option>e2eTest #41 — yesterday</option></select>
+</header>
+
+<div class="board">
+  <section class="col failed">
+    <div class="col__h">✗ Failing <span class="count">3</span><span class="hint">needs a human</span></div>
+
+    <div class="tcard">
+      <span class="suite">tests/checkout.test.md</span>
+      <div class="nm">User can complete checkout</div>
+      <div class="msg">s6 TAP · 'checkout.submit_order' not interactable: all 3 locators exhausted</div>
+      <div class="mini"><div></div><div></div><div></div><div></div><div></div><div class="f"></div></div>
+      <div class="foot"><span class="tag">checkout</span><span class="trend"><i></i><i></i><i class="f"></i><i></i><i class="f"></i><i></i><i class="f"></i><i class="f"></i></span><span class="dur">31.9s</span></div>
+      <div class="plan">plan <b>pl_c8d1 · gen 2 · cache HIT</b> · capture attached</div>
+    </div>
+
+    <div class="tcard">
+      <span class="suite">tests/failure-capture-demo.test.md</span>
+      <div class="nm">Catalog shows the wrong product title</div>
+      <div class="msg">s6 ASSERT · expected 'Sauce Labs Onesie', was 'Sauce Labs Backpack'</div>
+      <div class="mini"><div></div><div></div><div></div><div></div><div></div><div class="f"></div></div>
+      <div class="foot"><span class="tag">demo</span><span class="trend"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></span><span class="dur">15.6s</span></div>
+      <div class="plan">plan <b>pl_d003 · gen 1 · cache HIT</b> · failing 8 launches straight</div>
+    </div>
+
+    <div class="tcard">
+      <span class="suite">tests/catalog.test.md</span>
+      <div class="nm">User can filter by category</div>
+      <div class="msg">s4 SCROLL_TO · 'products.last_product' not found after 5 swipes</div>
+      <div class="mini"><div></div><div></div><div></div><div class="f"></div></div>
+      <div class="foot"><span class="tag">catalog</span><span class="trend"><i></i><i class="f"></i><i></i><i></i><i class="f"></i><i></i><i></i><i class="f"></i></span><span class="dur">22.7s</span></div>
+      <div class="plan">plan <b>pl_a452 · gen 4 · cache HIT</b></div>
+    </div>
+  </section>
+
+  <section class="col flaky">
+    <div class="col__h">⚡ Flaky <span class="count">1</span><span class="hint">passes on retry</span></div>
+
+    <div class="tcard">
+      <span class="suite">tests/login.test.md</span>
+      <div class="nm">User can log in with valid credentials</div>
+      <div class="foot"><span class="tag">smoke</span><span class="tag">auth</span><span class="trend"><i></i><i></i><i></i><i class="f"></i><i></i><i></i><i></i><i></i></span><span class="dur">18.4s</span></div>
+      <div class="plan">plan <b>pl_9f2c · gen 3 · cache HIT</b> · 1 failure in 8 launches, at s5</div>
+    </div>
+  </section>
+
+  <section class="col passing">
+    <div class="col__h">✓ Passing <span class="count">4</span><span class="hint">quiet</span></div>
+
+    <div class="tcard">
+      <span class="suite">tests/login.test.md</span>
+      <div class="nm">User sees an error with wrong password</div>
+      <div class="foot"><span class="tag">auth</span><span class="trend"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="dur">14.1s</span></div>
+      <div class="plan">plan <b>pl_31ab · gen 1 · cache HIT</b></div>
+    </div>
+
+    <div class="tcard">
+      <span class="suite">tests/catalog.test.md</span>
+      <div class="nm">Catalog lists products after launch</div>
+      <div class="foot"><span class="tag">smoke</span><span class="tag">catalog</span><span class="trend"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="dur">9.8s</span></div>
+      <div class="plan">plan <b>pl_77e0 · gen 2 · cache HIT</b></div>
+    </div>
+
+    <div class="tcard">
+      <span class="suite">tests/navigation.test.md</span>
+      <div class="nm">Every menu entry opens its screen</div>
+      <div class="foot"><span class="tag">smoke</span><span class="tag">nav</span><span class="trend"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="f"></i></span><span class="dur">26.2s</span></div>
+      <div class="plan">plan <b>pl_20bc · gen 2 · cache HIT</b></div>
+    </div>
+
+    <div class="tcard">
+      <span class="suite">tests/checkout.test.md</span>
+      <div class="nm">User can add a product to the cart</div>
+      <div class="foot"><span class="tag">checkout</span><span class="trend"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="dur">21.3s</span></div>
+      <div class="plan">plan <b>pl_5b19 · gen 1 · GENERATED</b> · 4 812 in / 1 204 out</div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

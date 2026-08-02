@@ -1,0 +1,11 @@
+/* The shipped app gets these from npm (`@fontsource-variable/*`), which is what the
+   two @import lines at the top of inspector.css are. That file is kept byte-identical
+   to web/src/styles.css so it can be lifted straight back into the app, so the CDN
+   fallback lives here instead. Offline, everything falls back to the system stacks
+   already declared in --display / --mono. */
+@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=JetBrains+Mono:wght@100..800&display=swap");
+
+:root {
+  --display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}

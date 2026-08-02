@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B — Runs</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 24px 28px 60px; }
+.head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 18px; }
+.head h1 { font-size: 20px; }
+.head span { color: var(--muted); font-size: 12.5px; }
+.filters { display: flex; gap: 8px; margin-bottom: 16px; }
+.chip { border: 1px solid var(--line); background: var(--card); border-radius: 14px;
+        padding: 4px 13px; font-size: 12.5px; cursor: pointer; color: var(--muted); }
+.chip.on { border-color: var(--accent); color: var(--accent); background: #eef0fd; }
+
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
+        border-radius: 10px; overflow: hidden; font-size: 13.5px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+     letter-spacing: .05em; padding: 8px 14px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+td { padding: 10px 14px; border-bottom: 1px solid #eef1f5; }
+tr:last-child td { border-bottom: 0; }
+tbody tr { cursor: pointer; } tbody tr:hover td { background: #f7f8fc; }
+.badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 4px; letter-spacing: .04em; }
+.badge.PASSED { background: #e2f5ec; color: var(--ok); }
+.badge.FAILED { background: #fbe5e8; color: var(--bad); }
+.mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.key .suite { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.launch-h { font-family: var(--mono); font-size: 11.5px; color: var(--muted); text-transform: uppercase;
+            letter-spacing: .07em; margin: 22px 0 8px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="index.html">Launches</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a>
+    <a href="runs.html" class="active">Runs</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="head"><h1>Runs</h1><span>history — written by the test library, never edited</span></div>
+  <div class="filters">
+    <span class="chip on">all</span><span class="chip">passed</span><span class="chip">failed</span>
+    <span class="chip">with capture</span><span class="chip">smoke</span><span class="chip">checkout</span>
+  </div>
+
+  <div class="launch-h">e2eTest #42 · today 14:02</div>
+  <table>
+    <thead><tr><th>Status</th><th>Test</th><th>Note</th><th>Duration</th><th>When</th></tr></thead>
+    <tbody>
+      <tr onclick="location='index.html'"><td><span class="badge PASSED">PASSED</span></td>
+        <td class="key">User can log in with valid credentials<span class="suite">tests/login.test.md</span></td>
+        <td class="mono">clean · 6/6 steps</td><td class="mono">18.4s</td><td class="mono">2h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge PASSED">PASSED</span></td>
+        <td class="key">User sees an error with wrong password<span class="suite">tests/login.test.md</span></td>
+        <td class="mono">clean · 6/6 steps</td><td class="mono">14.1s</td><td class="mono">2h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge PASSED">PASSED</span></td>
+        <td class="key">Catalog lists products after launch<span class="suite">tests/catalog.test.md</span></td>
+        <td class="mono">clean · 2/2 steps</td><td class="mono">9.8s</td><td class="mono">2h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge FAILED">FAILED</span></td>
+        <td class="key">User can filter by category<span class="suite">tests/catalog.test.md</span></td>
+        <td class="mono">failed at s4 · 4 of 6 attempted</td><td class="mono">22.7s</td><td class="mono">2h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge PASSED">PASSED</span></td>
+        <td class="key">Every menu entry opens its screen<span class="suite">tests/navigation.test.md</span></td>
+        <td class="mono">clean · 9/9 steps</td><td class="mono">26.2s</td><td class="mono">2h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge PASSED">PASSED</span></td>
+        <td class="key">User can add a product to the cart<span class="suite">tests/checkout.test.md</span></td>
+        <td class="mono">clean · 3/3 steps</td><td class="mono">21.3s</td><td class="mono">2h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge FAILED">FAILED</span></td>
+        <td class="key">User can complete checkout<span class="suite">tests/checkout.test.md</span></td>
+        <td class="mono">failed at s6 · capture attached</td><td class="mono">31.9s</td><td class="mono">2h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge FAILED">FAILED</span></td>
+        <td class="key">Catalog shows the wrong product title<span class="suite">tests/failure-capture-demo.test.md</span></td>
+        <td class="mono">failed at s6 · capture attached</td><td class="mono">15.6s</td><td class="mono">2h ago</td></tr>
+    </tbody>
+  </table>
+
+  <div class="launch-h">e2eTest #41 · yesterday 18:44</div>
+  <table>
+    <tbody>
+      <tr onclick="location='index.html'"><td><span class="badge FAILED">FAILED</span></td>
+        <td class="key">User can log in with valid credentials<span class="suite">tests/login.test.md</span></td>
+        <td class="mono">failed at s5 · capture attached</td><td class="mono">19.0s</td><td class="mono">19h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge PASSED">PASSED</span></td>
+        <td class="key">Catalog lists products after launch<span class="suite">tests/catalog.test.md</span></td>
+        <td class="mono">clean · 2/2 steps</td><td class="mono">9.5s</td><td class="mono">19h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge FAILED">FAILED</span></td>
+        <td class="key">User can complete checkout<span class="suite">tests/checkout.test.md</span></td>
+        <td class="mono">failed at s4</td><td class="mono">28.2s</td><td class="mono">19h ago</td></tr>
+      <tr onclick="location='index.html'"><td><span class="badge FAILED">FAILED</span></td>
+        <td class="key">Catalog shows the wrong product title<span class="suite">tests/failure-capture-demo.test.md</span></td>
+        <td class="mono">failed at s6 · capture attached</td><td class="mono">15.2s</td><td class="mono">19h ago</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+document.querySelectorAll(".chip").forEach(c => c.onclick = () => c.classList.toggle("on"));
+</script>
+</body>
+</html>

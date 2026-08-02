@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B2 — Run detail</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9; --signal: #e8631a;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.crumb { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-bottom: 6px; }
+.crumb a { color: var(--accent); text-decoration: none; }
+.title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.title h1 { font-size: 20px; }
+.badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 4px; letter-spacing: .04em; }
+.badge.FAILED { background: #fbe5e8; color: var(--bad); }
+.badge.PASSED { background: #e2f5ec; color: var(--ok); }
+.tag { font-size: 11px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line);
+       border-radius: 4px; padding: 1px 7px; }
+
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px;
+        background: var(--line); border: 1px solid var(--line); border-radius: 10px;
+        overflow: hidden; margin: 16px 0 20px; }
+.meta div { background: var(--card); padding: 10px 14px; }
+.meta b { display: block; font-size: 10.5px; color: var(--muted); font-weight: 600;
+          text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
+.meta span { font-family: var(--mono); font-size: 12px; }
+
+/* storyboard — one screenshot per step */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px;
+        margin-bottom: 14px; }
+.card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 4px; }
+.card .h3sub { font-size: 12px; color: var(--muted); margin-bottom: 14px; font-weight: 400;
+               text-transform: none; letter-spacing: 0; }
+.film { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+.frame { flex: none; width: 172px; }
+.frame__img { position: relative; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+              background: #f6f6f8; }
+.frame.failed .frame__img { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad), 0 6px 18px rgba(216,58,75,.18); }
+.frame__cap { font-size: 11px; color: var(--muted); margin-top: 7px; line-height: 1.5; }
+.frame__cap b { color: var(--text); display: block; font-size: 11.5px; font-weight: 600; }
+.frame__cap .st-ic { font-weight: 700; }
+.st-ic.p { color: var(--ok); } .st-ic.f { color: var(--bad); }
+.src { display: inline-block; margin-top: 3px; font: 9.5px var(--mono); padding: 1px 6px;
+       border-radius: 3px; border: 1px solid var(--line); color: var(--muted); }
+.frame.failed .src { border-color: rgba(216,58,75,.45); color: var(--bad); }
+.box { position: absolute; border: 2px solid var(--signal); border-radius: 4px; background: rgba(232,99,26,.12); }
+
+/* steps table */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+     letter-spacing: .05em; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 12px; border-bottom: 1px solid #eef1f5; vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+tr.failed td { background: #fdf6f7; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.dot.p { background: var(--ok); } .dot.f { background: var(--bad); }
+.act { font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 4px;
+       background: #eef0fd; color: var(--accent); white-space: nowrap; }
+.mono { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.msg { background: #fbe5e8; border-radius: 6px; padding: 10px 12px; font-family: var(--mono);
+       font-size: 12px; color: var(--bad); margin-top: 6px; }
+.loc { font-family: var(--mono); font-size: 11.5px; color: var(--muted); padding: 2px 0; }
+.loc b { color: var(--text); font-weight: 500; } .loc .r { color: var(--bad); }
+.attnote { font-size: 12px; color: var(--muted); margin-top: 10px; }
+.attnote a { color: var(--accent); }
+
+.ph { font-size: 8px; color: #222; }
+.ph .stat { background: #fff; color: #555; padding: 2px 7px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 5px 8px; font-weight: 600; }
+.ph .body { padding: 6px; height: 168px; position: relative; }
+.menu-item { background: #fff; border: 1px solid #e3e3e8; border-radius: 4px; padding: 5px 6px; margin-bottom: 4px; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 4px; padding: 5px 6px; margin-bottom: 5px; color: #888; }
+.field.filled { color: #222; }
+.btnP { background: #22223b; color: #fff; border-radius: 4px; padding: 6px; text-align: center; font-weight: 600; }
+.prod { background: #fff; margin-bottom: 5px; border-radius: 5px; padding: 5px; border: 1px solid #e3e3e8; }
+.prod .img { height: 20px; border-radius: 3px; background: #d9dce3; margin-bottom: 3px; }
+.prod .nm { font-weight: 600; } .prod .pr { color: #2f7d4f; }
+.cartrow { display: flex; gap: 5px; background: #fff; border: 1px solid #e3e3e8; border-radius: 4px; padding: 5px; margin-bottom: 5px; align-items: center; }
+.cartrow .img { width: 18px; height: 18px; border-radius: 3px; background: #d9dce3; flex: none; }
+.total { text-align: right; font-weight: 700; padding: 3px 1px; font-size: 8.5px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html">Dashboard</a><a href="index.html" class="active">Launches</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="crumb"><a href="index.html">launches</a> › e2eTest #42 › run 7 of 8</div>
+  <div class="title">
+    <h1>User can complete checkout</h1>
+    <span class="badge FAILED">FAILED</span>
+    <span class="tag">checkout</span>
+  </div>
+
+  <div class="meta">
+    <div><b>Launch</b><span>e2eTest #42 · 2h ago</span></div>
+    <div><b>Duration</b><span>31.9s · 6 of 7 steps attempted</span></div>
+    <div><b>Plan</b><span>pl_c8d1 · gen 2 · cache HIT</span></div>
+    <div><b>Model</b><span>claude-sonnet-4-5</span></div>
+    <div><b>Tokens</b><span>— cache hit, no spend</span></div>
+    <div><b>Device</b><span>Pixel 7 Pro · Android 34</span></div>
+  </div>
+
+  <div class="card">
+    <h3>Storyboard — 6 frames</h3>
+    <p class="h3sub">Every step, screenshotted. Frames 1–5 are drawn from the <b>repository</b> — the curated
+      screenshot of the view, target element boxed — because those steps did what the plan said. Frame 6 is the
+      <b>device capture</b> taken at the moment of failure: no box, since those coordinates describe the
+      expected screen, which is not what was on the device.</p>
+    <div class="film" id="film"></div>
+  </div>
+
+  <div class="card">
+    <h3>Steps</h3>
+    <table>
+      <thead><tr><th></th><th>Step</th><th>Action</th><th>Description</th><th>Target</th><th>Duration</th></tr></thead>
+      <tbody id="steps"></tbody>
+    </table>
+    <p class="attnote">Failure artifacts for s6:
+      <a href="#">screenshot · 8f2c…a1</a> · <a href="#">page source · 3d91…bc (XML)</a> —
+      the page source shows the device on 'checkout.review': the s5 tap navigated nowhere.
+      Blobs are content-addressed; identical failure screens across runs share one file.</p>
+  </div>
+</div>
+
+<script>
+const STEPS = [
+  { id: "s1", act: "TAP", desc: "open the cart", ref: "nav.cart_button", dur: "1.1s", scr: "menu", box: "left:6px;top:64px;width:calc(100% - 12px);height:24px" },
+  { id: "s2", act: "TAP", desc: "tap “Proceed to checkout”", ref: "cart.checkout_button", dur: "1.0s", scr: "cart", box: "left:6px;bottom:8px;width:calc(100% - 12px);height:26px" },
+  { id: "s3", act: "TYPE_TEXT", desc: "enter the full name “Bob Example”", ref: "checkout.name_input", dur: "1.5s", scr: "form", box: "left:6px;top:8px;width:calc(100% - 12px);height:24px" },
+  { id: "s4", act: "TYPE_TEXT", desc: "enter the card number “4111 … 1111”", ref: "checkout.card_input", dur: "2.2s", scr: "form2", box: "left:6px;top:38px;width:calc(100% - 12px);height:24px" },
+  { id: "s5", act: "TAP", desc: "tap “Review order”", ref: "checkout.review_button", dur: "1.1s", scr: "form2", box: "left:6px;bottom:8px;width:calc(100% - 12px);height:26px" },
+  { id: "s6", act: "TAP", desc: "tap “Place order”", ref: "checkout.submit_order", dur: "10.4s", scr: "review", failed: true,
+    msg: "Element 'checkout.submit_order' not interactable: all 3 locators exhausted. Screen was 'checkout.review' — expected 'checkout.payment'.",
+    locs: [["accessibility-id","Place Order"],["resource-id","com.saucelabs.mydemoapp.android:id/placeOrderBtn"],["xpath","//android.widget.Button[@text='Place Order']"]] },
+];
+const BODY = {
+  menu: `<div class="menu-item">Catalog</div><div class="menu-item">Log In</div><div class="menu-item">Cart ①</div><div class="menu-item">About</div>`,
+  cart: `<div class="cartrow"><div class="img"></div><div><div class="nm" style="font-weight:600">Sauce Labs Backpack</div><div class="pr" style="color:#2f7d4f">$ 29.99</div></div></div>
+         <div class="total">Total: $ 29.99</div><div class="btnP">Proceed to checkout</div>`,
+  form: `<div class="field filled">Bob Example</div><div class="field">Card number</div><div class="field">MM / YY</div><div class="btnP">Review order</div>`,
+  form2: `<div class="field filled">Bob Example</div><div class="field filled">4111 1111 1111 1111</div><div class="field filled">03 / 28</div><div class="btnP">Review order</div>`,
+  review: `<div class="cartrow"><div class="img"></div><div><div class="nm" style="font-weight:600">Sauce Labs Backpack</div><div class="pr" style="color:#2f7d4f">$ 29.99</div></div></div>
+           <div class="menu-item">Bob Example · 4111 … 1111</div><div class="total">Total: $ 35.98</div><div class="btnP">Place order</div>`,
+};
+
+document.getElementById("film").innerHTML = STEPS.map(s => `
+  <div class="frame ${s.failed ? "failed" : ""}">
+    <div class="frame__img"><div class="ph">
+      <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+      <div class="bar">My Demo App</div>
+      <div class="body">${BODY[s.scr]}${s.failed ? "" : `<div class="box" style="${s.box}"></div>`}</div>
+    </div></div>
+    <div class="frame__cap">
+      <b><span class="st-ic ${s.failed ? "f" : "p"}">${s.failed ? "✗" : "✓"}</span> ${s.id} · ${s.desc}</b>
+      ${s.act} · <span style="font-family:var(--mono);font-size:10px">${s.ref}</span> · ${s.dur}<br>
+      <span class="src">${s.failed ? "device capture · at failure" : "repository · curated view"}</span>
+    </div>
+  </div>`).join("");
+
+document.getElementById("steps").innerHTML = STEPS.map(s => `
+  <tr class="${s.failed ? "failed" : ""}">
+    <td><span class="dot ${s.failed ? "f" : "p"}"></span></td>
+    <td class="mono">${s.id}</td>
+    <td><span class="act">${s.act}</span></td>
+    <td>${s.desc}
+      ${s.failed ? `<div class="msg">${s.msg}</div>
+        ${s.locs.map(l => `<div class="loc">✦ <b>${l[0]}</b> — ${l[1]} <span class="r">fail</span></div>`).join("")}` : ""}</td>
+    <td class="mono">${s.ref}</td>
+    <td class="mono">${s.dur}</td>
+  </tr>`).join("");
+</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal F — Runs</title>
+<style>
+:root {
+  --bg: #eef1f6; --card: #fff; --line: #d8dee9; --text: #232838; --muted: #707a8c;
+  --ok: #22a06b; --bad: #e2483d; --accent: #6554c0;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.top { display: flex; align-items: center; gap: 18px; padding: 0 22px; height: 56px; background: var(--accent); color: #fff; }
+.top .brand { font-weight: 700; }
+.top nav { display: flex; gap: 4px; }
+.top nav a { color: rgba(255,255,255,.75); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.top nav a.active { background: rgba(255,255,255,.16); color: #fff; }
+.top .env { margin-left: auto; font: 12px var(--mono); color: rgba(255,255,255,.8); }
+
+.feed { max-width: 720px; margin: 0 auto; padding: 24px 22px 60px; }
+.feed h1 { font-size: 17px; margin-bottom: 2px; }
+.feed .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 20px; }
+.day { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+       margin: 22px 0 10px; display: flex; align-items: center; gap: 10px; }
+.day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.rcard { background: var(--card); border-radius: 10px; box-shadow: 0 1px 3px rgba(35,40,56,.12);
+         padding: 13px 16px; margin-bottom: 10px; display: flex; gap: 14px; align-items: flex-start;
+         text-decoration: none; color: inherit; border-left: 4px solid transparent; }
+.rcard:hover { box-shadow: 0 4px 14px rgba(35,40,56,.16); }
+.rcard.PASSED { border-left-color: var(--ok); }
+.rcard.FAILED { border-left-color: var(--bad); }
+.rcard .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+                 font-weight: 700; font-size: 14px; color: #fff; flex: none; }
+.rcard.PASSED .avatar { background: var(--ok); } .rcard.FAILED .avatar { background: var(--bad); }
+.rcard .nm { font-weight: 600; }
+.rcard .suite { font: 11px var(--mono); color: var(--muted); }
+.rcard .note { font: 11px var(--mono); color: var(--muted); margin-top: 4px; }
+.rcard .note b { color: var(--bad); font-weight: 500; }
+.rcard .right { margin-left: auto; text-align: right; font: 11px var(--mono); color: var(--muted); flex: none; }
+.rcard .launch { display: inline-block; margin-top: 5px; font: 10px var(--mono); border: 1px solid var(--line);
+                 border-radius: 4px; padding: 1px 6px; color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">agentic/<b>board</b></span>
+  <nav>
+    <a href="index.html">Board</a><a href="runs.html" class="active">Runs</a><a href="views.html">Views</a>
+  </nav>
+  <span class="env">My Demo App 1.0 · Pixel 7 Pro</span>
+</header>
+
+<div class="feed">
+  <h1>Activity</h1>
+  <p class="sub">Every run the test library reported, newest first — history, never edited.</p>
+
+  <div class="day">Today · e2eTest #42</div>
+  <a class="rcard FAILED" href="index.html"><span class="avatar">✗</span>
+    <span><span class="nm">Catalog shows the wrong product title</span><br><span class="suite">tests/failure-capture-demo.test.md</span>
+    <div class="note"><b>failed at s6</b> · expected 'Sauce Labs Onesie', was 'Sauce Labs Backpack' · capture attached</div></span>
+    <span class="right">15.6s<br>14:02<span class="launch">#42</span></span></a>
+  <a class="rcard FAILED" href="index.html"><span class="avatar">✗</span>
+    <span><span class="nm">User can complete checkout</span><br><span class="suite">tests/checkout.test.md</span>
+    <div class="note"><b>failed at s6</b> · all 3 locators exhausted · capture attached</div></span>
+    <span class="right">31.9s<br>14:02<span class="launch">#42</span></span></a>
+  <a class="rcard PASSED" href="index.html"><span class="avatar">✓</span>
+    <span><span class="nm">User can add a product to the cart</span><br><span class="suite">tests/checkout.test.md</span>
+    <div class="note">clean · 3/3 steps · plan generated this launch · 6 016 tokens</div></span>
+    <span class="right">21.3s<br>14:01<span class="launch">#42</span></span></a>
+  <a class="rcard PASSED" href="index.html"><span class="avatar">✓</span>
+    <span><span class="nm">Every menu entry opens its screen</span><br><span class="suite">tests/navigation.test.md</span>
+    <div class="note">clean · 9/9 steps</div></span>
+    <span class="right">26.2s<br>14:01<span class="launch">#42</span></span></a>
+  <a class="rcard FAILED" href="index.html"><span class="avatar">✗</span>
+    <span><span class="nm">User can filter by category</span><br><span class="suite">tests/catalog.test.md</span>
+    <div class="note"><b>failed at s4</b> · element not found after 5 swipes</div></span>
+    <span class="right">22.7s<br>14:01<span class="launch">#42</span></span></a>
+  <a class="rcard PASSED" href="index.html"><span class="avatar">✓</span>
+    <span><span class="nm">Catalog lists products after launch</span><br><span class="suite">tests/catalog.test.md</span>
+    <div class="note">clean · 2/2 steps</div></span>
+    <span class="right">9.8s<br>14:00<span class="launch">#42</span></span></a>
+  <a class="rcard PASSED" href="index.html"><span class="avatar">✓</span>
+    <span><span class="nm">User sees an error with wrong password</span><br><span class="suite">tests/login.test.md</span>
+    <div class="note">clean · 6/6 steps</div></span>
+    <span class="right">14.1s<br>14:00<span class="launch">#42</span></span></a>
+  <a class="rcard PASSED" href="index.html"><span class="avatar">✓</span>
+    <span><span class="nm">User can log in with valid credentials</span><br><span class="suite">tests/login.test.md</span>
+    <div class="note">clean · 6/6 steps</div></span>
+    <span class="right">18.4s<br>14:00<span class="launch">#42</span></span></a>
+
+  <div class="day">Yesterday · e2eTest #41</div>
+  <a class="rcard FAILED" href="index.html"><span class="avatar">✗</span>
+    <span><span class="nm">User can complete checkout</span><br><span class="suite">tests/checkout.test.md</span>
+    <div class="note"><b>failed at s4</b></div></span>
+    <span class="right">28.2s<br>18:44<span class="launch">#41</span></span></a>
+  <a class="rcard FAILED" href="index.html"><span class="avatar">✗</span>
+    <span><span class="nm">User can log in with valid credentials</span><br><span class="suite">tests/login.test.md</span>
+    <div class="note"><b>failed at s5</b> · capture attached</div></span>
+    <span class="right">19.0s<br>18:44<span class="launch">#41</span></span></a>
+</div>
+</body>
+</html>

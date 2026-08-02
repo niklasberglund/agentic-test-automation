@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B3 — Dashboard</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: 26px 28px 60px; }
+h1 { font-size: 20px; margin-bottom: 4px; }
+.sub { color: var(--muted); font-size: 12.5px; margin-bottom: 20px; }
+
+/* verdict — warn accent: drift is a warning condition, not a failure */
+.verdict { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+           padding: 22px 26px; display: flex; align-items: center; gap: 26px; margin-bottom: 14px;
+           border-left: 5px solid var(--warn); }
+.verdict .launch-id { font: 600 13px var(--mono); color: var(--muted); }
+.verdict h2 { font-size: 24px; margin: 2px 0; }
+.verdict h2 .warn { color: var(--warn); } .verdict h2 .ok { color: var(--ok); }
+.verdict .line { color: var(--muted); font-size: 12.5px; font-family: var(--mono); display: block; margin-top: 3px; }
+.verdict .line a { color: var(--accent); text-decoration: none; }
+.verdict .go { margin-left: auto; flex: none; }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+       padding: 7px 14px; font: inherit; cursor: pointer; color: var(--text); text-decoration: none; font-size: 13px; }
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* needs attention */
+.attn { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.acard { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 15px 17px; }
+.acard h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 10px; }
+.acard.decay h3 { color: var(--bad); } .acard.replan h3 { color: var(--accent); } .acard.stale h3 { color: var(--warn); }
+.aitem { display: block; text-decoration: none; color: inherit; padding: 8px 10px; border-radius: 7px;
+         margin: 0 -10px 4px; }
+.aitem:hover { background: #f7f8fc; }
+.aitem .nm { font-weight: 600; font-size: 13px; }
+.aitem .why { font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
+.aitem .why b { font-weight: 500; }
+.acard .none { color: var(--muted); font-size: 12.5px; font-style: italic; }
+
+/* lower row */
+.lower { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+           margin-bottom: 10px; display: flex; }
+.card h3 a { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 12px;
+             color: var(--accent); text-decoration: none; font-weight: 500; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+.glance { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line);
+          border-radius: 8px; overflow: hidden; }
+.glance a { display: flex; align-items: center; gap: 10px; background: var(--card); padding: 11px 14px;
+            text-decoration: none; color: inherit; font-size: 13px; }
+.glance a:hover { background: #f7f8fc; }
+.glance .ic { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+              font-size: 12px; flex: none; }
+.glance .lbl { color: var(--muted); font-size: 12px; display: block; }
+.glance .v { font-weight: 600; }
+.glance .arr { margin-left: auto; color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html" class="active">Dashboard</a><a href="index.html">Drift</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <h1>Dashboard</h1>
+  <p class="sub">What moved under the plans since you last looked, and where — the ten-second answer.
+    Everything here links to the page that owns the details — nothing here has filters.</p>
+
+  <div class="verdict">
+    <div>
+      <span class="launch-id">repository health · drift report · today</span>
+      <h2><span class="warn">3 elements decaying</span> · 2 plans re-generated this week</h2>
+      <span class="line">plan cache 91.4% · 6 views · 45 elements · 18.2k tokens this week (≈ $0.55)</span>
+      <span class="line">the suite itself is also failing: latest launch <a href="index.html">e2eTest #42</a> — 5 passed / 3 failed</span>
+    </div>
+    <div class="go"><a class="btn" href="index.html">open drift log →</a></div>
+  </div>
+
+  <div class="attn">
+    <div class="acard decay">
+      <h3>✗ Decaying locators</h3>
+      <a class="aitem" href="view.html">
+        <span class="nm">checkout.submit_order</span>
+        <div class="why">primary fails, fallback in use · <b>health 12 ok / 9 fail</b> · exhausted at #42 s6</div>
+      </a>
+      <a class="aitem" href="view.html">
+        <span class="nm">catalog.filter_button</span>
+        <div class="why">accessibility-id misses → xpath catches it · <b>fallback streak 3 launches</b></div>
+      </a>
+      <a class="aitem" href="view.html">
+        <span class="nm">products.last_product</span>
+        <div class="why">recycled row, identity by text · <b>health 18 ok / 5 fail</b></div>
+      </a>
+    </div>
+    <div class="acard replan">
+      <h3>↻ Re-planned recently</h3>
+      <a class="aitem" href="test.html">
+        <span class="nm">User can complete checkout</span>
+        <div class="why"><b>gen 1 → 2 at #39</b> · checkout.submit_order description changed · 5 204 tokens</div>
+      </a>
+      <a class="aitem" href="test.html">
+        <span class="nm">User can add a product to the cart</span>
+        <div class="why"><b>gen 1 (new plan) at #42</b> · cache miss · 6 016 tokens</div>
+      </a>
+    </div>
+    <div class="acard stale">
+      <h3>≈ Stale views</h3>
+      <a class="aitem" href="view.html">
+        <span class="nm">checkout</span>
+        <div class="why">not re-captured in <b>9 days</b> · its weakest element is decaying</div>
+      </a>
+      <a class="aitem" href="view.html">
+        <span class="nm">products</span>
+        <div class="why">re-capture at #38 added <b>+6 elements</b> — the screen grew under the plans</div>
+      </a>
+      <a class="aitem" href="view.html">
+        <span class="nm">cart</span>
+        <div class="why">last capture <b>14 days ago</b> · referenced by 2 plans</div>
+      </a>
+    </div>
+  </div>
+
+  <div class="lower">
+    <div class="card">
+      <h3>Drift — 30 launches <a href="analytics.html">analytics →</a></h3>
+      <svg viewBox="0 0 640 90" width="100%" height="90" id="spark"></svg>
+      <div class="legend"><span><i style="background:var(--accent)"></i>plans generated / re-planned</span><span><i style="background:var(--warn)"></i>locator fallbacks</span></div>
+      <p class="mono" style="margin-top:6px">26 re-plans over the window, all dependency-driven · app 0.9 → 1.0 at #18</p>
+    </div>
+    <div class="card">
+      <h3>At a glance</h3>
+      <div class="glance">
+        <a href="view.html">
+          <span class="ic" style="background:#fbe5e8">✦</span>
+          <span><span class="v">checkout.submit_order</span><span class="lbl">weakest element · locator health 12 ok / 9 fail</span></span>
+          <span class="arr">→</span>
+        </a>
+        <a href="index.html">
+          <span class="ic" style="background:#eef0fd">↻</span>
+          <span><span class="v">2 plans (re-)generated this week</span><span class="lbl">11 220 tokens · 1 fresh, 1 dependency-driven</span></span>
+          <span class="arr">→</span>
+        </a>
+        <a href="analytics.html">
+          <span class="ic" style="background:#fdf3dc">◔</span>
+          <span><span class="v">18.2k tokens this week</span><span class="lbl">6.0k fresh planning · 11.2k re-planning · 1.0k naming</span></span>
+          <span class="arr">→</span>
+        </a>
+        <a href="views.html">
+          <span class="ic" style="background:#e2f5ec">▣</span>
+          <span><span class="v">6 views · 45 elements</span><span class="lbl">repository · last capture 3 days ago</span></span>
+          <span class="arr">→</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// per launch: [plans (re-)generated, locator fallbacks]
+const R = [[1,0],[0,1],[0,0],[1,0],[0,1],[0,2],[1,1],[0,0],[2,0],[0,1],[0,0],[1,1],[0,2],[1,0],[0,1],[0,0],[2,1],[0,0],[3,2],[0,1],[1,0],[0,0],[1,1],[0,2],[2,0],[0,1],[1,1],[0,0],[1,2],[1,1]];
+const bw = 640 / R.length;
+document.getElementById("spark").innerHTML = R.map((d, i) => {
+  const hp = d[0] / 3 * 72, hf = d[1] / 3 * 72;
+  return `<rect x="${i * bw + 3}" y="${80 - hp}" width="${bw - 6}" height="${hp}" rx="2" fill="var(--accent)"/>
+          <rect x="${i * bw + 3}" y="${80 - hp - hf}" width="${bw - 6}" height="${hf}" rx="2" fill="var(--warn)"/>`;
+}).join("") + `<line x1="0" y1="80" x2="640" y2="80" stroke="var(--line)"/>`;
+</script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal A — Views</title>
+<style>
+:root {
+  --bg: #171a21; --panel: #1e222b; --panel-2: #232834; --line: #2c3341;
+  --text: #dde3ec; --muted: #7c8798; --ok: #43c580; --bad: #f05555;
+  --accent: #6c7bf5; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text);
+       display: grid; grid-template-columns: 64px 1fr; height: 100vh; }
+.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex;
+        flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; }
+.rail .logo { width: 34px; height: 34px; border-radius: 50%; margin-bottom: 14px;
+  background: conic-gradient(#f05555, #f5c542, #43c580, #6c7bf5, #a06cf5, #f05555); }
+.rail a { width: 44px; padding: 8px 0 6px; border-radius: 8px; text-align: center;
+          color: var(--muted); text-decoration: none; font-size: 9.5px; }
+.rail a .ic { font-size: 17px; display: block; }
+.rail a.active { background: #2b3a67; color: #cdd6ff; }
+.rail a:hover { color: var(--text); }
+.rail .sp { flex: 1; }
+
+main { overflow-y: auto; padding: 20px 28px 60px; }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.head h1 { font-size: 16px; font-weight: 600; }
+.head .count { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+               padding: 1px 9px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.picker { background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+          border-radius: 6px; padding: 6px 10px; font: inherit; }
+.btn { background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+       border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn--accent { background: #2b3a67; border-color: #3d4f8a; color: #cdd6ff; }
+
+.session { display: flex; align-items: center; gap: 14px; background: var(--panel);
+           border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin-bottom: 22px; }
+.session .live { width: 8px; height: 8px; border-radius: 50%; background: var(--ok);
+                 box-shadow: 0 0 8px var(--ok); }
+.session .mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.session b { font-weight: 600; font-size: 13px; }
+.session .right { margin-left: auto; display: flex; gap: 8px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+.card-slot { position: relative; }
+.card { display: block; text-decoration: none; color: inherit; background: var(--panel);
+        border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.card:hover { border-color: var(--accent); }
+.card__frame { aspect-ratio: 9/16; max-height: 300px; overflow: hidden; border-bottom: 1px solid var(--line); }
+.card__meta { display: flex; align-items: center; padding: 9px 12px; }
+.card__slug { font-family: var(--mono); font-size: 12.5px; }
+.card__meta .count { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.card__delete { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 6px;
+                border: 1px solid var(--line); background: rgba(23,26,33,.85); color: var(--muted);
+                cursor: pointer; opacity: 0; transition: .15s; }
+.card-slot:hover .card__delete { opacity: 1; }
+.card__delete:hover { color: var(--bad); border-color: var(--bad); }
+
+/* fake phone screens */
+.ph { font-size: 9px; color: #222; background: #f6f6f8; height: 100%; }
+.ph .stat { background: #fff; color: #555; padding: 3px 9px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 7px 10px; font-weight: 600; font-size: 10px; }
+.ph .body { padding: 7px; }
+.menu-item { background: #fff; border: 1px solid #e3e3e8; border-radius: 5px; padding: 6px 8px; margin-bottom: 5px; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 5px; padding: 6px 8px; margin-bottom: 6px; color: #888; }
+.btnP { background: #22223b; color: #fff; border-radius: 5px; padding: 7px; text-align: center; font-weight: 600; }
+.prod { background: #fff; margin-bottom: 6px; border-radius: 6px; padding: 6px; border: 1px solid #e3e3e8; }
+.prod .img { height: 30px; border-radius: 4px; background: #d9dce3; margin-bottom: 4px; }
+.prod .nm { font-weight: 600; } .prod .pr { color: #2f7d4f; }
+.prodrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cartrow { display: flex; gap: 6px; background: #fff; border: 1px solid #e3e3e8; border-radius: 6px; padding: 6px; margin-bottom: 6px; align-items: center; }
+.cartrow .img { width: 26px; height: 26px; border-radius: 4px; background: #d9dce3; flex: none; }
+.total { text-align: right; font-weight: 700; padding: 4px 2px; }
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <div class="logo"></div>
+  <a href="#"><span class="ic">⌂</span>Overview</a>
+  <a href="#"><span class="ic">⚑</span>Categories</a>
+  <a href="index.html"><span class="ic">▤</span>Suites</a>
+  <a href="runs.html"><span class="ic">⎇</span>Runs</a>
+  <a href="#"><span class="ic">◔</span>Graphs</a>
+  <a href="#"><span class="ic">▦</span>Timeline</a>
+  <div class="sp"></div>
+  <a href="views.html" class="active"><span class="ic">▣</span>Views</a>
+</nav>
+
+<main>
+  <div class="head">
+    <h1>Views</h1><span class="count">6</span>
+    <select class="picker"><option>My Demo App</option></select>
+    <select class="picker"><option>1.0</option><option>0.9</option></select>
+    <button class="btn">+ app</button>
+    <button class="btn">+ version</button>
+  </div>
+
+  <div class="session">
+    <span class="live"></span>
+    <div><b>Device session live</b> · <span class="mono">Pixel 7 Pro · Android 34 · appium 127.0.0.1:4723</span></div>
+    <div class="right">
+      <button class="btn btn--accent">Capture view</button>
+      <button class="btn">End session</button>
+    </div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</main>
+
+<script>
+const SCREENS = {
+  catalog: `<div class="prodrow"><div class="prod"><div class="img"></div><div class="nm">Sauce Labs Backpack</div><div class="pr">$ 29.99</div></div>
+            <div class="prod"><div class="img" style="background:#c9cdd8"></div><div class="nm">Sauce Labs Bike Light</div><div class="pr">$ 9.99</div></div>
+            <div class="prod"><div class="img" style="background:#cfd3dd"></div><div class="nm">Bolt T-Shirt</div><div class="pr">$ 15.99</div></div>
+            <div class="prod"><div class="img" style="background:#d5d8e0"></div><div class="nm">Fleece Jacket</div><div class="pr">$ 49.99</div></div></div>`,
+  nav: `<div class="menu-item">Catalog</div><div class="menu-item">Webview</div><div class="menu-item">Log In</div><div class="menu-item">Cart <span style="float:right;background:#22223b;color:#fff;border-radius:8px;padding:0 6px">1</span></div><div class="menu-item">About</div>`,
+  login: `<div class="field">bob@example.com</div><div class="field">••••••</div><div class="btnP">Login</div>`,
+  product: `<div class="prod"><div class="img" style="height:90px"></div><div class="nm">Sauce Labs Backpack</div><div class="pr">$ 29.99</div></div>
+            <div class="menu-item">★ ★ ★ ★ ☆</div><div class="btnP">Add to cart</div>`,
+  cart: `<div class="cartrow"><div class="img"></div><div><div class="nm" style="font-weight:600">Sauce Labs Backpack</div><div class="pr" style="color:#2f7d4f">$ 29.99</div></div></div>
+         <div class="total">Total: $ 29.99</div><div class="btnP">Proceed to checkout</div>`,
+  checkout: `<div class="field">Bob Example</div><div class="field">4111 1111 1111 1111</div><div class="field">03 / 28</div><div class="btnP">Review order</div>`,
+};
+const VIEWS = [
+  ["catalog", "Product catalog grid", 9],
+  ["nav", "Navigation menu drawer", 6],
+  ["login", "Login form", 7],
+  ["product", "Product detail", 8],
+  ["cart", "Shopping cart", 6],
+  ["checkout", "Checkout payment form", 9],
+];
+document.getElementById("grid").innerHTML = VIEWS.map(([slug, desc, n]) => `
+  <div class="card-slot">
+    <a class="card" href="view.html">
+      <div class="card__frame"><div class="ph">
+        <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+        <div class="bar">My Demo App</div>
+        <div class="body">${SCREENS[slug]}</div>
+      </div></div>
+      <div class="card__meta"><span class="card__slug">${slug}</span><span class="count">${n} elements</span></div>
+    </a>
+    <button class="card__delete" title="Delete view">✕</button>
+  </div>`).join("");
+</script>
+</body>
+</html>

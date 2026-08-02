@@ -1,38 +1,52 @@
 /* ---------------------------------------------------------------------------
-   Element repository — an inspector, not a dashboard.
+   A test report that also holds the repository it plans against.
 
-   The subject's native artifact is a labeled rectangle drawn over a device
-   screenshot, so the chrome speaks the same language: hairline rectangles,
-   coordinates and identifiers set in mono, and a single signal colour reserved
-   for "this is the element you are looking at". Everything else stays quiet.
+   The unit is the launch — one invocation of the suite — and the questions the
+   chrome is shaped around are comparative: is it OK right now, what moved since
+   last time, where do I look. So: light, wide, card-and-table, one accent for
+   "go here", and results carried by two status tones that are never used for
+   anything else.
+
+   The previous design (an inspector: dark, hairline, one signal colour meaning
+   "this is the element you are looking at") is preserved verbatim in
+   design-proposals/proposal-i-inspector/inspector.css. The screenshot canvas
+   below is its direct descendant — it is the one place where close, precise
+   work on a single screen still happens, and it kept that language.
    --------------------------------------------------------------------------- */
 
 @import "@fontsource-variable/space-grotesk";
 @import "@fontsource-variable/jetbrains-mono";
 
 :root {
-  --ink: #12151c;
-  --panel: #1a1f29;
-  --panel-raised: #212837;
-  --line: #2c3441;
-  --text: #dde3ec;
-  --muted: #7c8798;
-  --signal: #ff7a3d;
-  --signal-dim: rgba(255, 122, 61, 0.16);
-  --ok: #4fd1a5;
-  /* Run outcomes need their own two tones. --signal stays reserved for "the element
-     you are looking at"; a failed step must not compete with it for that meaning. */
-  --warn: #e2b04a;
-  --bad: #f2666b;
+  --bg: #f4f5f8;
+  --card: #ffffff;
+  --card-sunk: #fafbfd;
+  --card-hover: #f7f8fc;
+  --line: #e3e7ee;
+  --line-soft: #eef1f5;
+  --text: #1d2330;
+  --muted: #6b7484;
+
+  --ok: #1f9d63;
+  --ok-wash: #e2f5ec;
+  --bad: #d83a4b;
+  --bad-wash: #fbe5e8;
+  --warn: #c98a12;
+  --warn-wash: #fdf3dc;
+  --accent: #4a5fd9;
+  --accent-wash: #eef0fd;
+  --accent-dim: rgba(74, 95, 217, 0.14);
 
   --display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
 
-  --rail: 3.25rem;
-  --side: 11.5rem;
-  --gutter: clamp(1rem, 2.5vw, 2rem);
+  --topbar: 56px;
+  --wrap: 1180px;
+  --gutter: clamp(1rem, 2.5vw, 1.75rem);
+  --radius: 10px;
+  --radius-sm: 6px;
 
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 *,
@@ -49,11 +63,11 @@ body,
 
 body {
   margin: 0;
-  background: var(--ink);
+  background: var(--bg);
   color: var(--text);
   font-family: var(--display);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -68,433 +82,1327 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--signal);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-/* --- shared atoms ------------------------------------------------------- */
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+dl,
+dd {
+  margin: 0;
+}
+
+/* --- shared atoms -------------------------------------------------------- */
 
 .mono {
   font-family: var(--mono);
   font-variant-ligatures: none;
 }
 
+/* The section label: small, spaced, quiet. Carried over from the inspector,
+   where it did the same job. */
 .eyebrow {
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.14em;
+  font-family: var(--display);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
 .count {
   font-family: var(--mono);
-  font-size: 0.6875rem;
+  font-size: 12px;
   color: var(--muted);
 }
 
 .hint {
   color: var(--muted);
-  font-size: 0.875rem;
-  max-width: 46ch;
+  font-size: 13px;
+  max-width: 62ch;
 }
 
 .status {
-  padding: var(--gutter);
+  padding: 1rem 0;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 0.8125rem;
+  font-size: 13px;
 }
 
 .status--error {
-  color: var(--signal);
+  color: var(--bad);
 }
 
-/* --- shell: left navigation + content column ----------------------------- */
+.sub {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* --- shell: topbar + centred column --------------------------------------- */
 
 .shell {
   min-height: 100%;
 }
 
-/* Fixed rather than sticky: the nav must stay put while a long views grid or a run
-   storyboard scrolls, and it owns no scrollable content of its own. Being fixed takes
-   it out of flow entirely — which is why the content column is offset by a margin
-   rather than by a grid column: a fixed child is not laid out as a grid item, so it
-   would reserve no track and the content would slide underneath it. */
-.side {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  width: var(--side);
+.topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  padding: 0 var(--gutter);
   display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  padding: 0 0 var(--gutter);
-  border-right: 1px solid var(--line);
-  background: var(--panel);
+  align-items: center;
+  gap: 22px;
+  height: var(--topbar);
+  position: sticky;
+  top: 0;
   z-index: 20;
 }
 
-.side__mark {
+.topbar__brand {
+  font-weight: 700;
+  font-size: 15px;
   display: flex;
   align-items: center;
-  height: var(--rail);
-  padding: 0 var(--gutter) 0 1rem;
-  font-size: 0.8125rem;
-  letter-spacing: 0.02em;
-  color: var(--text);
-  border-bottom: 1px solid var(--line);
-}
-
-.side__mark span {
-  color: var(--signal);
-}
-
-.side__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  padding: 0 0.5rem;
-}
-
-.side__link {
-  padding: 0.35rem 0.5rem;
-  font-size: 0.8125rem;
-  color: var(--muted);
-  border-left: 2px solid transparent;
-  border-radius: 2px;
-}
-
-.side__link:hover {
-  color: var(--text);
-  background: var(--panel-raised);
-}
-
-.side__link--on {
-  color: var(--text);
-  border-left-color: var(--signal);
-  background: var(--panel-raised);
-}
-
-.shell__main {
-  min-width: 0;
-  margin-left: var(--side);
-}
-
-/* Under 720px the sidebar unpins and becomes a horizontal strip above the content —
-   a fixed 11.5rem column would eat a third of a phone screen. */
-@media (max-width: 720px) {
-  .shell__main {
-    margin-left: 0;
-  }
-
-  .side {
-    position: static;
-    width: auto;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0 var(--gutter);
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .side__mark {
-    border-bottom: 0;
-    padding-left: 0;
-  }
-
-  .side__nav {
-    flex-direction: row;
-    padding: 0;
-  }
-
-  .side__link {
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-    border-radius: 0;
-  }
-
-  .side__link--on {
-    border-left: 0;
-    border-bottom-color: var(--signal);
-  }
-}
-
-/* --- per-page context bar ----------------------------------------------- */
-
-.rail {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  height: var(--rail);
-  padding: 0 var(--gutter);
-  border-bottom: 1px solid var(--line);
-  background: var(--panel);
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-
-.rail__spacer {
-  flex: 1;
-}
-
-.picker {
-  appearance: none;
-  background: var(--panel-raised);
-  border: 1px solid var(--line);
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  padding: 0.3rem 1.75rem 0.3rem 0.6rem;
-  border-radius: 2px;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 14px) 52%,
-    calc(100% - 9px) 52%;
-  background-size:
-    5px 5px,
-    5px 5px;
-  background-repeat: no-repeat;
-}
-
-.picker:disabled {
-  color: var(--muted);
-}
-
-.picker--block {
-  width: 100%;
-}
-
-/* --- buttons ------------------------------------------------------------ */
-
-.btn {
-  background: var(--panel-raised);
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  padding: 0.3rem 0.6rem;
-  cursor: pointer;
-  transition: border-color 120ms ease;
-}
-
-.btn:hover:not(:disabled) {
-  border-color: var(--signal);
-}
-
-.btn:disabled {
-  color: var(--muted);
-  cursor: default;
-}
-
-/* A button holding a spinner has to lay its contents out; every other button is text
-   only, so this is scoped to the ones that do. */
-.btn:has(.spinner) {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-/* Sized in `em` and drawn in `currentColor`, so it belongs to whatever it sits in and
-   dims with the button when that button is disabled — which it always is while spinning. */
-.spinner {
+  gap: 8px;
   flex: none;
-  width: 0.8em;
-  height: 0.8em;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin 700ms linear infinite;
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+.topbar__brand i {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  display: inline-block;
 }
 
-.btn--rail {
+.topbar__brand b {
+  font-weight: 400;
   color: var(--muted);
 }
 
-.btn--rail:hover {
+.topbar__nav {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.topbar__link {
+  color: var(--muted);
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.topbar__link:hover {
   color: var(--text);
 }
 
-.btn--primary {
-  border-color: var(--signal);
-  background: var(--signal-dim);
+.topbar__link--on {
+  background: var(--accent-wash);
+  color: var(--accent);
 }
 
-.btn--primary:disabled {
-  border-color: var(--line);
-  background: var(--panel-raised);
-}
-
-.btn--quiet {
-  background: transparent;
+/* Environment readout: what this report is *of*. Right-aligned and mono because
+   it is identity, not navigation. */
+.topbar__env {
+  margin-left: auto;
   color: var(--muted);
-}
-
-.btn--quiet:hover:not(:disabled) {
-  color: var(--text);
-}
-
-/* --- capture panel ------------------------------------------------------ */
-
-/* The live-device strip: one row of controls that reads as instrumentation
-   attached to the grid below, not a card floating above it. */
-.capture {
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--line);
-  background: var(--panel);
-  border-radius: 2px;
-  padding: 0.7rem 0.85rem;
-  margin-bottom: 1.25rem;
-}
-
-.capture--live {
-  border-left-color: var(--ok);
-}
-
-.capture__row {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-}
-
-.capture__idle,
-.capture__live {
-  font-size: 0.8125rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.capture__idle {
-  color: var(--muted);
-}
-
-.capture__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ok);
-  animation: pulse 1.8s ease-in-out infinite;
-}
-
-.capture__slug {
-  flex: 1;
-  min-width: 12rem;
-}
-
-.capture__options {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--line);
-}
-
-.capture__option {
-  flex: 1;
-  min-width: 14rem;
-}
-
-.capture__option .inline__input {
-  width: 100%;
-}
-
-.capture__msg {
-  margin: 0.55rem 0 0;
-  font-size: 0.8125rem;
-  padding: 0;
-}
-
-.capture__ok {
-  color: var(--ok);
-  font-size: 0.75rem;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-
-.back {
+  font-size: 12.5px;
   font-family: var(--mono);
-  font-size: 0.8125rem;
-  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.back:hover {
-  color: var(--text);
-}
+@media (max-width: 860px) {
+  .topbar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px var(--gutter);
+    position: static;
+  }
 
-/* --- views grid --------------------------------------------------------- */
+  .topbar__env {
+    margin-left: 0;
+    width: 100%;
+  }
+}
 
 .page {
-  padding: var(--gutter);
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 24px var(--gutter) 64px;
 }
 
 .page__head {
   display: flex;
   align-items: baseline;
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
+  gap: 14px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
 }
+
+.page__head h1 {
+  font-size: 20px;
+}
+
+.page__head .meta {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-family: var(--mono);
+}
+
+.page__head--tight {
+  margin-bottom: 10px;
+}
+
+.crumb {
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-bottom: 8px;
+  font-family: var(--mono);
+}
+
+.crumb a:hover {
+  color: var(--accent);
+}
+
+.back {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.back:hover {
+  color: var(--accent);
+}
+
+/* Secondary navigation inside a section (Repository → views / tools). The topbar
+   IA is five entries and stays five; anything below that lives here. */
+.subnav {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.subnav__link {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.subnav__link:hover {
+  color: var(--text);
+}
+
+.subnav__link--on {
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--text);
+}
+
+/* --- cards, KPIs, grids --------------------------------------------------- */
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+}
+
+.card__head {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.card__head a {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.card__note {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.kpi {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+
+.kpi__label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.kpi__value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.kpi__value .ok {
+  color: var(--ok);
+}
+
+.kpi__value .bad {
+  color: var(--bad);
+}
+
+/* A KPI that cannot be computed yet says so in the value slot, quietly, rather
+   than showing a zero that would read as a measurement. */
+.kpi__value--pending {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  font-family: var(--mono);
+}
+
+.kpi__sub {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* Cards size to their own content rather than stretching to the tallest in the row.
+   Stretching looks right when every panel is full; with a short history it leaves one
+   card two-thirds empty, which reads as something failing to render. */
+.cols {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: start;
+}
+
+.cols--2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.cols--wide {
+  grid-template-columns: 1.6fr 1fr;
+}
+
+.cols--3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+@media (max-width: 900px) {
+  .cols--2,
+  .cols--wide,
+  .cols--3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- tables --------------------------------------------------------------- */
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.row-link {
+  cursor: pointer;
+}
+
+.row-link:hover td {
+  background: var(--card-hover);
+}
+
+.cell-key .nm {
+  font-weight: 600;
+  display: block;
+}
+
+.cell-key .suite {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+/* --- status vocabulary ---------------------------------------------------- */
+
+.badge {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.badge + .badge {
+  margin-left: 4px;
+}
+
+.badge--ok {
+  background: var(--ok-wash);
+  color: var(--ok);
+}
+
+.badge--bad {
+  background: var(--bad-wash);
+  color: var(--bad);
+}
+
+.badge--warn {
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+
+.badge--muted {
+  background: var(--line-soft);
+  color: var(--muted);
+}
+
+.tag {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+  background: var(--muted);
+}
+
+.dot--ok {
+  background: var(--ok);
+}
+
+.dot--bad {
+  background: var(--bad);
+}
+
+.dot--skipped {
+  background: var(--line);
+}
+
+/* Pass rate as a bar: comparable down a column at a glance, which a percentage
+   in text is not. */
+.ratebar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-soft);
+  overflow: hidden;
+  width: 96px;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ratebar i {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+
+.ratebar--mid i {
+  background: var(--warn);
+}
+
+.ratebar--low i {
+  background: var(--bad);
+}
+
+/* One tick per run, oldest first. Deliberately not a chart: the question is
+   "how long has this been like this", and ticks answer it without an axis. */
+.trend {
+  display: inline-flex;
+  gap: 2px;
+  align-items: flex-end;
+}
+
+.trend i {
+  width: 5px;
+  height: 14px;
+  border-radius: 1px;
+  background: var(--ok);
+}
+
+.trend i.f {
+  background: var(--bad);
+}
+
+.chart {
+  display: block;
+  width: 100%;
+}
+
+.legend {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  display: inline-block;
+  margin-right: 5px;
+}
+
+/* --- the pending panel: what the backend cannot answer yet ----------------- */
+
+/* B2 is designed around data the backend does not report. Rather than filling
+   those panels with plausible numbers, each one says which field it is waiting
+   for and links to the plan. A dashed edge and no background reads as
+   "deliberately empty" rather than "failed to load" — which is what a spinner or
+   an error tone would say, and both would be wrong. */
+.pending {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  color: var(--muted);
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 9px,
+    rgba(107, 116, 132, 0.035) 9px,
+    rgba(107, 116, 132, 0.035) 18px
+  );
+}
+
+.pending--inline {
+  padding: 10px 12px;
+  margin-top: 10px;
+}
+
+.pending__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.pending__head::before {
+  content: "○";
+  font-size: 13px;
+  line-height: 1;
+}
+
+.pending__body {
+  font-size: 12.5px;
+  max-width: 62ch;
+}
+
+.pending__field {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text);
+  background: var(--line-soft);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.pending__link {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* --- dashboard ------------------------------------------------------------ */
+
+.verdict {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--muted);
+  border-radius: 12px;
+  padding: 22px 26px;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.verdict--ok {
+  border-left-color: var(--ok);
+}
+
+.verdict--bad {
+  border-left-color: var(--bad);
+}
+
+.verdict__id {
+  font: 600 13px var(--mono);
+  color: var(--muted);
+}
+
+.verdict h2 {
+  font-size: 24px;
+  margin: 2px 0;
+}
+
+.verdict h2 .ok {
+  color: var(--ok);
+}
+
+.verdict h2 .bad {
+  color: var(--bad);
+}
+
+.verdict__line {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-family: var(--mono);
+}
+
+.verdict__go {
+  margin-left: auto;
+  flex: none;
+}
+
+/* The three needs-attention columns. Order is deliberate: what broke, what got
+   fixed, what is still broken. */
+.attn__card h3 {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
+}
+
+.attn__card--new h3 {
+  color: var(--bad);
+}
+
+.attn__card--fixed h3 {
+  color: var(--ok);
+}
+
+.attn__card--still h3 {
+  color: var(--warn);
+}
+
+.attn__item {
+  display: block;
+  padding: 8px 10px;
+  border-radius: 7px;
+  margin: 0 -10px 4px;
+}
+
+.attn__item:hover {
+  background: var(--card-hover);
+}
+
+.attn__item .nm {
+  font-weight: 600;
+  font-size: 13px;
+  display: block;
+}
+
+.attn__item .why {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+  display: block;
+}
+
+.attn__item .why b {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.attn__none {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-style: italic;
+}
+
+.glance {
+  display: grid;
+  gap: 2px;
+}
+
+.glance a {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  margin: 0 -10px;
+  border-radius: 7px;
+}
+
+.glance a:hover {
+  background: var(--card-hover);
+}
+
+.glance .ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--accent-wash);
+  font-size: 13px;
+}
+
+.glance .v {
+  display: block;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.glance .lbl {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-family: var(--mono);
+}
+
+.glance .arr {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* --- launches: the accordion spine ---------------------------------------- */
+
+.launches {
+  display: grid;
+  gap: 10px;
+}
+
+.launch {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.launch__row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 18px;
+  cursor: pointer;
+  width: 100%;
+  background: none;
+  border: 0;
+  text-align: left;
+  flex-wrap: wrap;
+}
+
+.launch__row:hover {
+  background: var(--card-hover);
+}
+
+.launch__caret {
+  color: var(--muted);
+  transition: transform 150ms ease;
+  font-size: 11px;
+  width: 12px;
+  flex: none;
+}
+
+.launch--open .launch__caret {
+  transform: rotate(90deg);
+}
+
+.launch__id {
+  font: 700 14px var(--mono);
+}
+
+.launch__id--adhoc {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.launch__res {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.launch__res .ok {
+  color: var(--ok);
+}
+
+.launch__res .bad {
+  color: var(--bad);
+}
+
+.launch__meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.launch__stats {
+  margin-left: auto;
+  display: flex;
+  gap: 18px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.launch__body {
+  border-top: 1px solid var(--line);
+  background: var(--card-sunk);
+}
+
+.launch__note {
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+/* --- run rows ------------------------------------------------------------- */
+
+.runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.run {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.runs li:last-child .run {
+  border-bottom: 0;
+}
+
+.run:hover {
+  background: var(--card-hover);
+}
+
+.run__test {
+  min-width: 0;
+}
+
+.run__test .nm {
+  display: block;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run__test .suite {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.run__note {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.run__note b {
+  color: var(--bad);
+  font-weight: 500;
+}
+
+.run__right {
+  margin-left: auto;
+  display: flex;
+  gap: 16px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* --- run detail ----------------------------------------------------------- */
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.title-row h1 {
+  font-size: 20px;
+}
+
+.title-row__actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+/* The run's metadata strip. Also used on view detail, where it does the same job
+   for a capture: a row of small labelled facts nobody needs to read in order. */
+.digest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 14px;
+}
+
+.digest__item {
+  min-width: 0;
+}
+
+.digest__item .eyebrow {
+  display: block;
+  margin-bottom: 2px;
+}
+
+.digest__value {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+a.digest__value:hover {
+  color: var(--accent);
+}
+
+.storyboard {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  scroll-snap-type: x proximity;
+}
+
+.frame {
+  flex: 0 0 200px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  overflow: hidden;
+  scroll-snap-align: start;
+  --tone: var(--muted);
+}
+
+.frame--ok {
+  --tone: var(--ok);
+}
+
+.frame--bad {
+  --tone: var(--bad);
+  border-color: var(--bad);
+}
+
+/* Steps after a failure were never attempted. Dimming says that without a legend
+   — they are visibly not results. */
+.frame--skipped {
+  opacity: 0.5;
+}
+
+.frame__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  background: var(--card-sunk);
+}
+
+.frame__action {
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.frame__shot {
+  position: relative;
+  line-height: 0;
+  background: var(--bg);
+  aspect-ratio: 9 / 16;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.frame__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.frame__box {
+  position: absolute;
+  border: 1.5px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.frame__missing {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+  text-align: center;
+  padding: 0 0.5rem;
+}
+
+/* A CALL_TOOL step has no screen: it acted outside the app. Its ref and arguments
+   fill the image slot so the strip keeps one rhythm — a short frame mid-strip
+   reads as a rendering bug. */
+.frame__tool {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.4;
+  width: 100%;
+}
+
+.frame__tool-ref {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.frame__tool-args {
+  font-size: 11px;
+  color: var(--muted);
+  display: grid;
+  gap: 3px;
+}
+
+.frame__tool-args div {
+  display: flex;
+  gap: 5px;
+}
+
+.frame__tool-args dt::after {
+  content: ":";
+}
+
+.frame__tool-args dd {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.frame__body {
+  padding: 9px 11px;
+  display: grid;
+  gap: 5px;
+}
+
+.frame__desc {
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.frame__ref,
+.frame__input,
+.frame__msg,
+.frame__tool-out {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.frame__ref {
+  color: var(--muted);
+}
+
+.frame__input {
+  color: var(--accent);
+}
+
+.frame__msg {
+  color: var(--bad);
+  line-height: 1.4;
+}
+
+/* Not muted, unlike the rest of the metadata: for a tool step this line is the
+   entire record that the step ran. */
+.frame__tool-out {
+  color: var(--text);
+  border-left: 2px solid var(--line);
+  padding-left: 7px;
+}
+
+.frame__note {
+  font-size: 11px;
+  color: var(--bad);
+  font-weight: 500;
+}
+
+.frame__source {
+  font-size: 11px;
+  color: var(--accent);
+}
+
+.frame__source:hover {
+  text-decoration: underline;
+}
+
+/* --- steps table ---------------------------------------------------------- */
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.step:last-child {
+  border-bottom: 0;
+}
+
+.step--failed {
+  color: var(--bad);
+}
+
+.step__id {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+  width: 26px;
+  flex: none;
+}
+
+.step__action {
+  font-family: var(--mono);
+  font-size: 11px;
+  background: var(--line-soft);
+  border-radius: 3px;
+  padding: 1px 6px;
+  flex: none;
+}
+
+.step__ref {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.step__msg {
+  background: var(--bad-wash);
+  color: var(--bad);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  margin-top: 10px;
+}
+
+/* --- repository: view grid ------------------------------------------------ */
 
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 1rem;
+  gap: 14px;
 }
 
-/* Wraps the card so the delete control can sit on top of it — it can't sit *inside*,
-   because the card is an <a> and a nested <button> is invalid HTML. The entrance
-   animation moved out here with it so the two arrive together. */
 .card-slot {
   position: relative;
   animation: card-in 240ms ease backwards;
 }
 
-.card {
-  display: block;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  border-radius: 2px;
-  overflow: hidden;
-  transition: border-color 120ms ease;
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 
-.card:hover {
-  border-color: var(--signal);
+.vcard {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.vcard:hover {
+  border-color: var(--accent);
+  box-shadow: 0 2px 10px rgba(29, 35, 48, 0.06);
+}
+
+/* Every card is one phone screen tall, whatever it holds. The image is positioned
+   absolutely rather than laid out in flow because an in-flow `height: 100%`
+   resolves against an indefinite height — i.e. to `auto` — and a stitched
+   scrolling capture (960×9779) then grew the card to fifteen times its
+   neighbours. Out of flow it contributes nothing to the size. */
+.card__frame {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.card__frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* A stitched capture contained into a 9:16 frame is a hairline nobody can read,
+   so it is cropped to its top screenful instead — same scale as every other card,
+   and the top of the screen is what identifies it. The badge says the rest exists. */
+.card__frame img.is-tall {
+  object-fit: cover;
+  object-position: top center;
+}
+
+.card__frame--empty {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.card__scrollable {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--card);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.card__meta {
+  padding: 9px 11px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card__slug {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Hidden until the card is pointed at or something inside it has focus: a grid of
    delete buttons reads as a page about deleting, which this isn't. `focus-within`
-   is what keeps it reachable by keyboard. */
+   keeps it reachable by keyboard. */
 .card__delete {
   position: absolute;
-  top: 0.35rem;
-  right: 0.35rem;
-  width: 1.5rem;
-  height: 1.5rem;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--ink);
+  border-radius: 4px;
+  background: var(--card);
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: 11px;
   line-height: 1;
   cursor: pointer;
   opacity: 0;
@@ -512,146 +1420,58 @@ button {
 .card__delete:hover,
 .card__delete:focus-visible {
   opacity: 1;
-  color: var(--signal);
-  border-color: var(--signal);
+  color: var(--bad);
+  border-color: var(--bad);
 }
 
-/* Every card is one phone screen tall, whatever it holds. The image is positioned
-   absolutely rather than laid out in the grid because an in-flow `height: 100%` resolves
-   against an indefinite height — i.e. to `auto` — and a stitched scrolling capture
-   (960×9779) then grew the card to fifteen times its neighbours. Out of flow it
-   contributes nothing to the size and the aspect ratio holds. */
-.card__frame {
-  position: relative;
-  aspect-ratio: 9 / 16;
-  background: var(--ink);
-  display: grid;
-  place-items: center;
-  border-bottom: 1px solid var(--line);
-  overflow: hidden;
-}
-
-.card__frame img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
-
-/* A stitched capture contained into a 9:16 frame is a hairline nobody can read, so it is
-   cropped to its top screenful instead — same scale as every other card, and the top of
-   the screen is what identifies it. The badge is what says the rest exists. */
-.card__frame img.is-tall {
-  object-fit: cover;
-  object-position: top center;
-}
-
-.card__scrollable {
-  position: absolute;
-  left: 0.35rem;
-  bottom: 0.35rem;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.1rem 0.35rem;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--ink);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.625rem;
-  line-height: 1.5;
-}
-
-.card__frame--empty {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-}
-
-.card__meta {
-  padding: 0.6rem 0.7rem;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.card__slug {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-/* --- view detail -------------------------------------------------------- */
+/* --- repository: view detail ---------------------------------------------- */
 
 .detail {
   display: grid;
-  grid-template-columns: minmax(280px, 34vw) 1fr;
+  grid-template-columns: minmax(260px, 32vw) 1fr;
   gap: var(--gutter);
-  padding: var(--gutter);
   align-items: start;
+}
+
+@media (max-width: 900px) {
+  .detail {
+    grid-template-columns: 1fr;
+  }
 }
 
 .detail__canvas {
   position: sticky;
-  top: calc(var(--rail) + var(--gutter));
+  top: calc(var(--topbar) + 16px);
 }
 
 .detail__side {
   min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px;
 }
 
 .field + .field {
-  margin-top: 0.85rem;
+  margin-top: 14px;
 }
 
 .field__label {
   display: block;
-  margin-bottom: 0.25rem;
+  margin-bottom: 4px;
 }
 
-.digest {
-  margin-top: 1.1rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid var(--line);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.25rem;
-}
+/* --- screenshot canvas: inherited from the inspector ---------------------- */
 
-.digest__item {
-  min-width: 0;
-}
-
-.digest__value {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: block;
-}
-
-/* --- screenshot canvas + overlays --------------------------------------- */
-
+/* This is the one place the old design language survives intact, because the job
+   did not change: a labelled rectangle drawn over a device screenshot, measured in
+   device pixels. Boxes are positioned as percentages of the image's natural size,
+   which keeps them correct at any rendered width without measuring the DOM. */
 .canvas {
   position: relative;
   border: 1px solid var(--line);
-  background: var(--panel);
-  border-radius: 2px;
+  background: var(--card);
+  border-radius: var(--radius);
   overflow: hidden;
   line-height: 0;
 }
@@ -662,22 +1482,21 @@ button {
   display: block;
 }
 
-/* The boxes' containing block, and the reason it exists rather than positioning them
-   against `.canvas`: a percentage `top` resolves against the containing block's height, so
-   the moment `.canvas` gained a max-height the boxes were laid out against the visible
-   window instead of the picture and collapsed into the top of the frame. This is always
-   the image's full height. */
+/* The boxes' containing block, and it has to be this element rather than `.canvas`:
+   a percentage `top` resolves against the containing block's height, so the moment
+   `.canvas` gained a max-height to scroll a stitched capture, every box was laid out
+   against the visible window instead of the picture and collapsed into the top of
+   the frame. This is always the image's full height. */
 .canvas__stage {
   position: relative;
   line-height: 0;
 }
 
-/* A stitched scrolling capture is many screens tall. Laid out at full height it would
-   push the whole page down and strand the element list beside a column of pixels, so the
-   picture scrolls inside its own frame and the sticky column keeps its place. The stage
-   scrolls with it, boxes and all. */
+/* A stitched scrolling capture is many screens tall. Laid out at full height it
+   would push the whole page down and strand the element list beside a column of
+   pixels, so the picture scrolls inside its own frame. */
 .canvas--tall {
-  max-height: calc(100vh - var(--rail) - var(--gutter) * 2);
+  max-height: calc(100vh - var(--topbar) - 48px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -693,7 +1512,7 @@ button {
 
 .box {
   position: absolute;
-  border: 1px solid rgba(255, 122, 61, 0.45);
+  border: 1px solid rgba(74, 95, 217, 0.45);
   background: transparent;
   padding: 0;
   cursor: pointer;
@@ -702,38 +1521,37 @@ button {
     background-color 80ms ease;
 }
 
-/* No z-index change on hover: stacking is assigned by box area in
-   ScreenshotCanvas so a nested element always sits above its parent. Raising the
-   hovered box here would let a parent cover its own children and make them
-   unreachable — you have to move the pointer through the parent to get to them. */
+/* No z-index change on hover: stacking is assigned by box area in ScreenshotCanvas
+   so a nested element always sits above its parent. Raising the hovered box here
+   would let a parent cover its own children and make them unreachable — you have to
+   move the pointer through the parent to get to them. */
 .box:hover,
 .box--active {
-  border-color: var(--signal);
-  background: var(--signal-dim);
+  border-color: var(--accent);
+  background: var(--accent-dim);
 }
 
-/* An ignored element's box is only drawn while it is hovered, so it is by
-   definition the one under inspection — signal is correct here. Dashing it is what
-   says "this one is excluded from the repository". */
+/* An ignored element's box is drawn only while it is hovered, so it is by
+   definition the one under inspection. Dashing it says "excluded". */
 .box--ignored {
   border-style: dashed;
 }
 
-/* The coordinate readout: the measuring-tool moment, shown only for the
-   element under inspection so the canvas never turns into a wall of numbers. */
+/* The coordinate readout: the measuring-tool moment, shown only for the element
+   under inspection so the canvas never becomes a wall of numbers. */
 .box__readout {
   position: absolute;
   bottom: 100%;
   left: -1px;
   margin-bottom: 2px;
   padding: 1px 4px;
-  background: var(--signal);
-  color: var(--ink);
+  background: var(--accent);
+  color: #fff;
   font-family: var(--mono);
   font-size: 10px;
   line-height: 1.4;
   white-space: nowrap;
-  border-radius: 1px;
+  border-radius: 2px;
   opacity: 0;
   pointer-events: none;
 }
@@ -743,110 +1561,20 @@ button {
   opacity: 1;
 }
 
-/* --- element list ------------------------------------------------------- */
+/* --- element list --------------------------------------------------------- */
 
 .elements {
-  margin-top: 1.5rem;
+  margin-top: 22px;
 }
 
 .elements__head {
   display: flex;
   align-items: baseline;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
-}
-
-.element {
-  border-top: 1px solid var(--line);
-  padding: 0.7rem 0.6rem;
-  transition: background-color 80ms ease;
-}
-
-.element:last-child {
-  border-bottom: 1px solid var(--line);
-}
-
-.element--active {
-  background: var(--panel);
-  box-shadow: inset 2px 0 0 var(--signal);
-}
-
-/* The answer to "which row is the box I just clicked?". Slow on purpose — it has to
-   still be going when the smooth scroll finishes, or you arrive after the answer.
-   It swells past --signal-dim and decays back, so it reads as a different event from
-   the steady tint of .element--active (which the click leaves behind). */
-@keyframes element-flash {
-  0% {
-    background-color: transparent;
-    box-shadow: inset 2px 0 0 var(--signal);
-  }
-  /* Early, so the swell still rises fast and only the decay stretches — a slow rise
-     would read as a fade-in rather than a flash. */
-  8% {
-    background-color: rgba(255, 122, 61, 0.28);
-    box-shadow: inset 3px 0 0 var(--signal);
-  }
-  100% {
-    background-color: transparent;
-    box-shadow: inset 2px 0 0 var(--signal);
-  }
-}
-
-/* Duration is mirrored by FLASH_MS in ElementList.tsx, which removes the class. */
-.element--flash {
-  animation: element-flash 2800ms ease-out;
-}
-
-.element__head {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-}
-
-.element__action {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 0.6875rem;
-  padding: 0.1rem 0.35rem;
-}
-
-/* A row is a key/value table: a label gutter, then the value. The labels are
-   right-aligned so they form an edge against the fields they name, and the
-   gutter is narrow enough to leave a description room to be a sentence. */
-.element__field {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin-top: 0.35rem;
-}
-
-.element__field--top {
-  align-items: baseline;
-}
-
-.element__label {
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-  color: var(--muted);
-  width: 5.25rem;
-  flex-shrink: 0;
-  text-align: right;
-}
-
-/* --- ignored elements ---------------------------------------------------- */
-
-/* Quieter, not coloured: --signal stays reserved for the element under
-   inspection, so an ignored row must recede rather than compete. */
-.elements--ignored {
-  margin-top: 1.75rem;
-  border-left: 1px solid var(--line);
-  padding-left: 0.7rem;
+  gap: 10px;
+  margin-bottom: 6px;
 }
 
 .elements__toggle {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
   width: 100%;
   background: none;
   border: 0;
@@ -856,658 +1584,189 @@ button {
 }
 
 .elements__caret {
-  font-family: var(--mono);
-  font-size: 0.625rem;
   color: var(--muted);
-}
-
-.elements__toggle:hover .eyebrow {
-  color: var(--text);
+  font-size: 10px;
 }
 
 .elements__note {
-  margin: 0 0 0.75rem;
+  margin-bottom: 8px;
+}
+
+.element {
+  border-top: 1px solid var(--line-soft);
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  transition: background-color 80ms ease;
+}
+
+.element--active {
+  background: var(--accent-wash);
 }
 
 .element--ignored {
-  color: var(--muted);
+  opacity: 0.6;
 }
 
-.element--ignored .element__kind {
-  border-style: dashed;
+.element--flash {
+  animation: element-flash 2.8s ease;
+}
+
+@keyframes element-flash {
+  from {
+    background: var(--accent-dim);
+  }
+}
+
+.element__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .element__kind {
   font-family: var(--mono);
-  font-size: 0.625rem;
-  letter-spacing: 0.08em;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--muted);
   border: 1px solid var(--line);
-  border-radius: 1px;
-  padding: 0 0.3rem;
-  flex-shrink: 0;
+  border-radius: 4px;
+  padding: 1px 6px;
 }
 
-.element__desc {
+.element__action {
+  margin-left: auto;
+}
+
+.element__field {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.element__field--top {
+  align-items: start;
+  margin-top: 4px;
+}
+
+.element__label {
+  font-family: var(--mono);
+  font-size: 11px;
   color: var(--muted);
-  font-size: 0.8125rem;
-  margin: 0.15rem 0 0;
 }
 
-/* Locators are a real priority chain — accessibility-id first, xpath last —
-   so the numbering is the data, not an ornament. */
 .locators {
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
-  flex: 1;
+  display: grid;
+  gap: 3px;
   min-width: 0;
 }
 
 .locator {
   display: flex;
-  gap: 0.6rem;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  padding: 0.1rem 0;
   align-items: baseline;
+  gap: 7px;
+  font-family: var(--mono);
+  font-size: 11px;
+  min-width: 0;
 }
 
 .locator__priority {
-  color: var(--signal);
-  flex-shrink: 0;
-  width: 1.4rem;
-  text-align: right;
+  color: var(--muted);
+  flex: none;
 }
 
 .locator__strategy {
-  color: var(--muted);
-  flex-shrink: 0;
-  width: 9.5rem;
+  color: var(--accent);
+  flex: none;
 }
 
 .locator__value {
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
 }
 
 .locator__health {
   margin-left: auto;
-  color: var(--ok);
-  flex-shrink: 0;
-}
-
-/* --- inline edit -------------------------------------------------------- */
-
-.inline {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  width: 100%;
-}
-
-.inline__input {
-  flex: 1;
-  min-width: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 0.875rem;
-  padding: 0.3rem 0.45rem;
-}
-
-.inline__input:hover {
-  border-color: var(--muted);
-}
-
-.inline__input:focus {
-  border-color: var(--signal);
-  outline: none;
-}
-
-.inline__input--empty::placeholder {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.inline__state {
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-
-.inline__state--error {
-  color: var(--signal);
-}
-
-/* --- dialog ------------------------------------------------------------- */
-
-.dialog {
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--panel);
-  color: var(--text);
-  padding: 0;
-  width: min(24rem, calc(100vw - 2rem));
-}
-
-.dialog::backdrop {
-  background: rgba(6, 8, 12, 0.65);
-}
-
-.dialog__body {
-  padding: var(--gutter);
-}
-
-/* `.field` is a <label> here, so it needs the block box the detail panel's
-   divs get for free. */
-.dialog__body .field {
-  display: block;
-}
-
-.dialog__body .field:first-of-type {
-  margin-top: 1rem;
-}
-
-.dialog__body .inline__input {
-  width: 100%;
-}
-
-.dialog__error {
-  padding: 0.6rem 0 0;
-}
-
-/* Confirm dialogs explain instead of collecting input; the prose needs the leading
-   the form fields don't. */
-.dialog__prose {
-  margin: 0.85rem 0 0;
-}
-
-/* The trigger, not the confirm. Signal-coloured text so it reads as destructive at a
-   glance, but the outline stays quiet until hover: this one sits in the rail above every
-   view page, and a permanently boxed accent there would compete with the content it
-   labels. The full treatment below belongs to the dialog, where the button *is* the
-   decision. */
-.btn--danger-soft {
-  color: var(--signal);
-}
-
-.btn--danger-soft:hover:not(:disabled) {
-  background: var(--signal-dim);
-}
-
-/* The destructive confirm is signal-coloured — the same accent that means "this is the
-   thing you are acting on" everywhere else, rather than a second alarm colour. */
-.btn--danger {
-  border-color: var(--signal);
-  color: var(--signal);
-}
-
-.btn--danger:hover:not(:disabled) {
-  background: var(--signal-dim);
-}
-
-.dialog__actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  margin-top: 1.25rem;
-}
-
-/* --- toasts ------------------------------------------------------------- */
-
-/* Bottom-right and out of the way: a token count reports what already happened, so it
-   must never sit over the thing the operator is about to click. `pointer-events: none`
-   on the stack keeps the empty column from swallowing clicks on the page beneath. */
-.toasts {
-  position: fixed;
-  right: var(--gutter);
-  bottom: var(--gutter);
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-  pointer-events: none;
-}
-
-.toast {
-  pointer-events: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.15rem;
-  max-width: min(22rem, calc(100vw - 2 * var(--gutter)));
-  padding: 0.6rem 0.85rem;
-  border: 1px solid var(--line);
-  border-left: 2px solid var(--signal);
-  border-radius: 3px;
-  background: var(--panel-raised);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-  animation: toast-in 160ms ease-out;
-}
-
-.toast:hover {
-  border-color: var(--signal);
-}
-
-.toast__msg {
-  font-size: 0.8125rem;
-}
-
-.toast__detail {
-  color: var(--muted);
-  font-size: 0.6875rem;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.5rem);
-  }
-}
-
-/* --- responsive --------------------------------------------------------- */
-
-@media (max-width: 860px) {
-  .detail {
-    grid-template-columns: 1fr;
-  }
-
-  .detail__canvas {
-    position: static;
-    max-width: 22rem;
-  }
-}
-
-/* --- run status --------------------------------------------------------- */
-
-.badge {
-  padding: 0.1rem 0.45rem;
-  font-size: 0.6875rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  border: 1px solid currentColor;
-  border-radius: 2px;
-  white-space: nowrap;
-}
-
-.badge--ok {
-  color: var(--ok);
-}
-
-.badge--warn {
-  color: var(--warn);
-}
-
-.badge--bad {
-  color: var(--bad);
-}
-
-/* --- runs list ---------------------------------------------------------- */
-
-.runs {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--line);
-}
-
-.run {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr) auto auto 6.5rem;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.7rem 0.5rem;
-  border-bottom: 1px solid var(--line);
-}
-
-.run:hover {
-  background: var(--panel);
-}
-
-.run__test {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run__note {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
-.run__when {
-  text-align: right;
-}
-
-/* Below the point where five columns fit, the metadata stacks under the test name
-   rather than being truncated to nothing. */
-@media (max-width: 720px) {
-  .run {
-    grid-template-columns: 5.5rem minmax(0, 1fr);
-    row-gap: 0.3rem;
-  }
-
-  .run__note,
-  .run__steps,
-  .run__when {
-    grid-column: 2;
-    text-align: left;
-  }
-}
-
-/* --- run detail --------------------------------------------------------- */
-
-.run-head {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.25rem;
-}
-
-.run-head__test {
-  font-size: 1rem;
-  font-weight: 500;
-  margin: 0;
-}
-
-.storyboard__head {
-  margin-top: 1.75rem;
-}
-
-/* The strip scrolls inside itself; the page never scrolls sideways. */
-.storyboard {
-  display: flex;
-  gap: 0.75rem;
-  overflow-x: auto;
-  padding-bottom: 0.75rem;
-  scroll-snap-type: x proximity;
-}
-
-.frame {
-  flex: 0 0 200px;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--panel);
-  scroll-snap-align: start;
-  --tone: var(--muted);
-}
-
-.frame--ok {
-  --tone: var(--ok);
-}
-
-.frame--bad {
-  --tone: var(--bad);
-  border-color: var(--bad);
-}
-
-/* Steps after a failure were never attempted. Dimming says that without needing a
-   legend — they are visibly not results. */
-.frame--skipped {
-  opacity: 0.45;
-}
-
-.frame__head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.55rem;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.6875rem;
-}
-
-.frame__action {
-  color: var(--muted);
-  margin-left: auto;
-}
-
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--tone);
   flex: none;
-}
-
-.frame__shot {
-  position: relative;
-  line-height: 0;
-  background: var(--ink);
-  aspect-ratio: 9 / 16;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.frame__shot img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.frame__box {
-  position: absolute;
-  border: 1.5px solid var(--tone);
-  background: color-mix(in srgb, var(--tone) 14%, transparent);
-  border-radius: 1px;
-  pointer-events: none;
-}
-
-.frame__missing {
-  font-size: 0.6875rem;
-  color: var(--muted);
-  line-height: 1.4;
-  text-align: center;
-  padding: 0 0.5rem;
-}
-
-.frame__body {
-  padding: 0.5rem 0.55rem 0.6rem;
-}
-
-.frame__desc {
-  margin: 0;
-  font-size: 0.8125rem;
-  line-height: 1.35;
-}
-
-.frame__ref,
-.frame__input,
-.frame__msg {
-  margin: 0.35rem 0 0;
-  font-size: 0.6875rem;
-  overflow-wrap: anywhere;
-}
-
-.frame__ref {
   color: var(--muted);
 }
 
-.frame__input {
-  color: var(--text);
-}
-
-.frame__msg {
-  color: var(--bad);
-  line-height: 1.35;
-}
-
-/*
- * Marks a frame whose image came off the device at failure time rather than from the
- * repository. Without it the two are indistinguishable, and the whole value of the
- * captured shot is knowing you are looking at what was really on screen.
- */
-.frame__note {
-  margin: 0.35rem 0 0;
-  font-size: 0.625rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.frame__source {
-  display: inline-block;
-  margin-top: 0.35rem;
-  font-size: 0.6875rem;
-  color: var(--muted);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.frame__source:hover {
-  color: var(--text);
-}
-
-/* --- tool steps in the storyboard --------------------------------------- */
-
-/*
- * A CALL_TOOL step acted outside the app, so there is no screen to show. It fills the image
- * slot rather than collapsing, which keeps every frame the same height — a short frame in the
- * middle of the strip reads as a rendering bug, not as "this step had no screen".
- */
-.frame__tool {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  align-items: center;
-  justify-content: center;
-  padding: 0.75rem;
-  width: 100%;
-  height: 100%;
-  background: var(--panel);
-  text-align: center;
-}
-
-.frame__tool-ref {
-  font-size: 0.75rem;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.frame__tool-args {
-  margin: 0;
-  display: grid;
-  gap: 0.2rem;
-  font-size: 0.625rem;
-  color: var(--muted);
-}
-
-.frame__tool-args div {
-  display: flex;
-  gap: 0.3rem;
-  justify-content: center;
-  overflow-wrap: anywhere;
-}
-
-.frame__tool-args dt::after {
-  content: ":";
-}
-
-.frame__tool-args dd {
-  margin: 0;
-  color: var(--text);
-}
-
-/* What the tool reported. The only evidence a tool step leaves, so it is not muted. */
-.frame__tool-out {
-  margin: 0.35rem 0 0;
-  font-size: 0.6875rem;
-  color: var(--ok);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-/* --- tools catalog ------------------------------------------------------ */
+/* --- tools ---------------------------------------------------------------- */
 
 .tools {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.6rem;
+  gap: 12px;
 }
 
 .tool {
+  background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0.75rem 0.85rem;
-  background: var(--panel);
+  border-radius: var(--radius);
+  padding: 15px 17px;
 }
 
-/* Not an error — the suite may simply not have run lately — so it dims rather than alarms. */
+/* Dimmed, not hidden: rows are never deleted, because "this used to be a tool" is
+   exactly what someone reading a broken plan needs to see. */
 .tool--stale {
-  opacity: 0.72;
+  opacity: 0.62;
 }
 
 .tool__head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 0.75rem;
+  gap: 10px;
+  margin-bottom: 4px;
 }
 
 .tool__ref {
-  font-size: 0.875rem;
-  color: var(--text);
-  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent);
 }
 
 .tool__seen {
-  flex: none;
+  margin-left: auto;
 }
 
 .tool__desc {
-  margin: 0.35rem 0 0;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  color: var(--text);
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .tool__params {
-  margin: 0.6rem 0 0;
+  margin-top: 10px;
   display: grid;
-  gap: 0.3rem;
-  border-left: 2px solid var(--line);
-  padding-left: 0.65rem;
+  gap: 5px;
 }
 
 .tool__param {
   display: grid;
-  grid-template-columns: minmax(6rem, auto) 1fr;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  line-height: 1.4;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  gap: 10px;
+  font-size: 12.5px;
 }
 
 .tool__param dt {
-  color: var(--text);
+  font-size: 11.5px;
 }
 
 .tool__param dd {
-  margin: 0;
   color: var(--muted);
 }
 
 .tool__optional {
   color: var(--muted);
-  font-size: 0.625rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 10.5px;
 }
 
 .tool__example {
@@ -1515,57 +1774,432 @@ button {
 }
 
 .tool__callers {
-  margin: 0.6rem 0 0;
+  margin-top: 10px;
   display: flex;
   align-items: baseline;
+  gap: 6px;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  font-size: 0.75rem;
 }
 
 .tool__caller {
-  color: var(--text);
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: var(--muted);
 }
 
 .tool__none {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 12.5px;
+  font-style: italic;
 }
 
 .tool__warn {
-  margin: 0.6rem 0 0;
-  font-size: 0.75rem;
-  line-height: 1.4;
+  margin-top: 10px;
+  font-size: 12px;
   color: var(--warn);
+  background: var(--warn-wash);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
 }
 
-@media (max-width: 32rem) {
-  .tool__param {
-    grid-template-columns: 1fr;
-    gap: 0.1rem;
+/* --- capture strip -------------------------------------------------------- */
+
+/* Instrumentation attached to the grid below, not a card floating above it. */
+.capture {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--line);
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 13px 16px;
+  margin-bottom: 18px;
+}
+
+.capture--live {
+  border-left-color: var(--ok);
+}
+
+.capture__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.capture__idle,
+.capture__live {
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.capture__idle {
+  color: var(--muted);
+}
+
+.capture__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+.capture__slug {
+  flex: 1;
+  min-width: 12rem;
+}
 
-  /* A frozen gapped ring reads as a broken spinner. Close the gap and dim it instead:
-     a steady mark that pairs with the button's "Capturing…" label. */
-  .spinner {
-    border-right-color: currentColor;
-    opacity: 0.5;
-  }
+.capture__options {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
 
-  /* Not just "no animation": the reveal still has to answer which row it landed on,
-     so the flash becomes a steady tint that the class removal takes away. */
-  .element--flash {
-    animation: none !important;
-    background-color: var(--signal-dim);
+.capture__option {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.capture__option .inline__input {
+  width: 100%;
+}
+
+.capture__msg {
+  margin-top: 9px;
+  font-size: 12.5px;
+}
+
+.capture__ok {
+  color: var(--ok);
+  font-size: 12px;
+}
+
+/* --- controls ------------------------------------------------------------- */
+
+.btn {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 13px;
+  padding: 7px 14px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* A button holding a spinner has to lay its contents out; every other button is
+   text only, so this is scoped to the ones that do. */
+.btn:has(.spinner) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: #3f52c4;
+  color: #fff;
+}
+
+.btn--primary:disabled {
+  border-color: var(--line);
+  background: var(--card);
+  color: var(--muted);
+}
+
+.btn--quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.btn--quiet:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: var(--line);
+}
+
+.btn--rail {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.btn--danger {
+  border-color: var(--bad);
+  background: var(--bad);
+  color: #fff;
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: #c02e3e;
+  color: #fff;
+}
+
+.btn--danger-soft {
+  color: var(--bad);
+  border-color: var(--line);
+}
+
+.btn--danger-soft:hover:not(:disabled) {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+/* Sized in `em` and drawn in `currentColor`, so it belongs to whatever it sits in
+   and dims with the button when that button is disabled — which it always is while
+   spinning. */
+.spinner {
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
+}
+
+.picker {
+  appearance: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  padding: 6px 28px 6px 10px;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 55%,
+    calc(100% - 10px) 55%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+.picker:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.picker--block {
+  width: 100%;
+}
+
+/* --- filter toolbar ------------------------------------------------------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.toolbar input {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  padding: 7px 11px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  min-width: 15rem;
+  flex: 1;
+}
+
+.toolbar input::placeholder {
+  color: var(--muted);
+}
+
+.chip {
+  font-size: 12px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 999px;
+  padding: 4px 11px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chip:hover {
+  color: var(--text);
+}
+
+.chip--on {
+  background: var(--accent-wash);
+  border-color: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.toolbar__right {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-family: var(--mono);
+}
+
+/* --- inline edit ---------------------------------------------------------- */
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inline__input {
+  flex: 1;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 9px;
+  transition: border-color 120ms ease;
+}
+
+.inline__input:hover:not(:focus) {
+  border-color: #d2d8e3;
+}
+
+.inline__input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.inline__input--empty {
+  color: var(--muted);
+}
+
+.inline__state {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  flex: none;
+}
+
+.inline__state--error {
+  color: var(--bad);
+}
+
+/* --- dialog --------------------------------------------------------------- */
+
+.dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
+  padding: 0;
+  max-width: 30rem;
+  width: calc(100vw - 2rem);
+  box-shadow: 0 18px 50px rgba(29, 35, 48, 0.18);
+}
+
+.dialog::backdrop {
+  background: rgba(29, 35, 48, 0.35);
+}
+
+.dialog__body {
+  padding: 20px 22px;
+}
+
+.dialog__prose {
+  margin-top: 10px;
+}
+
+.dialog__error {
+  margin-top: 10px;
+  padding: 0;
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+/* --- toasts --------------------------------------------------------------- */
+
+.toasts {
+  position: fixed;
+  right: var(--gutter);
+  bottom: var(--gutter);
+  z-index: 60;
+  display: grid;
+  gap: 8px;
+  max-width: 24rem;
+}
+
+.toast {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  display: grid;
+  gap: 3px;
+  box-shadow: 0 6px 24px rgba(29, 35, 48, 0.12);
+  animation: toast-in 200ms ease;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.toast__msg {
+  font-size: 13px;
+}
+
+.toast__detail {
+  font-size: 11px;
+  color: var(--muted);
 }

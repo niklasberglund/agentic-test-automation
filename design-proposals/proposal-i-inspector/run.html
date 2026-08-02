@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal I — Inspector · run detail</title>
+<link rel="stylesheet" href="inspector.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+
+<div class="shell">
+  <aside class="side">
+    <a href="index.html" class="side__mark mono">element<span>/</span>repository</a>
+    <nav class="side__nav">
+      <a class="side__link mono" href="index.html">views</a>
+      <a class="side__link mono" href="tools.html">tools</a>
+      <a class="side__link mono side__link--on" href="runs.html">runs</a>
+    </nav>
+  </aside>
+
+  <div class="shell__main">
+    <header class="rail">
+      <a class="back" href="runs.html">← runs</a>
+    </header>
+
+    <main class="page">
+      <div class="run-head">
+        <span class="badge badge--bad mono">failed</span>
+        <h1 class="run-head__test mono">user-can-complete-checkout</h1>
+      </div>
+
+      <div class="digest">
+        <div class="digest__item"><span class="eyebrow">When</span><span class="digest__value">2 Aug 2026, 14:02</span></div>
+        <div class="digest__item"><span class="eyebrow">Plan</span><span class="digest__value">pl_c8d1 · gen 2</span></div>
+        <div class="digest__item"><span class="eyebrow">Model</span><span class="digest__value">claude-opus-4-8</span></div>
+      </div>
+
+      <div class="page__head storyboard__head">
+        <h2 class="eyebrow">Storyboard</h2>
+        <span class="count">6 of 7 steps attempted</span>
+      </div>
+
+      <div class="storyboard">
+
+        <!-- A tool step acted outside the app, so it has no screen. The ref and arguments
+             fill the image slot to keep every frame the same height. -->
+        <figure class="frame frame--ok">
+          <figcaption class="frame__head">
+            <span class="frame__step mono">s1</span>
+            <span class="frame__action mono">CALL_TOOL</span>
+            <span class="dot dot--ok"></span>
+          </figcaption>
+          <div class="frame__shot">
+            <div class="frame__tool">
+              <span class="frame__tool-ref mono">device.deep_link</span>
+              <dl class="frame__tool-args mono">
+                <div><dt>url</dt><dd>mydemoapp://cart</dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="frame__body">
+            <p class="frame__desc">open the cart by deep link</p>
+            <p class="frame__ref mono">device.deep_link</p>
+            <p class="frame__tool-out mono">launched mydemoapp://cart</p>
+          </div>
+        </figure>
+
+        <figure class="frame frame--ok">
+          <figcaption class="frame__head">
+            <span class="frame__step mono">s2</span>
+            <span class="frame__action mono">TAP</span>
+            <span class="dot dot--ok"></span>
+          </figcaption>
+          <div class="frame__shot">
+            <div class="ph">
+              <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+              <div class="ph__bar">Menu</div>
+              <div class="ph__body">
+                <div class="m-menu">Catalog</div><div class="m-menu">Webview</div>
+                <div class="m-menu">Log In</div><div class="m-menu">Cart</div>
+                <div class="m-menu">About</div><div class="m-spacer"></div>
+              </div>
+            </div>
+            <span class="frame__box" style="left:5%;top:44%;width:90%;height:7%"></span>
+          </div>
+          <div class="frame__body">
+            <p class="frame__desc">open the cart</p>
+            <p class="frame__ref mono">nav.cart_button</p>
+          </div>
+        </figure>
+
+        <figure class="frame frame--ok">
+          <figcaption class="frame__head">
+            <span class="frame__step mono">s3</span>
+            <span class="frame__action mono">TAP</span>
+            <span class="dot dot--ok"></span>
+          </figcaption>
+          <div class="frame__shot">
+            <div class="ph">
+              <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+              <div class="ph__bar">Cart</div>
+              <div class="ph__body">
+                <div class="m-row"><div class="m-img"></div><div><div class="m-title">Sauce Labs Backpack</div><div class="m-price">$ 29.99</div></div></div>
+                <div class="m-total">Total: $ 29.99</div>
+                <div class="m-spacer"></div>
+                <div class="m-btn">Proceed to checkout</div>
+              </div>
+            </div>
+            <span class="frame__box" style="left:5%;top:86%;width:90%;height:8%"></span>
+          </div>
+          <div class="frame__body">
+            <p class="frame__desc">tap “Proceed to checkout”</p>
+            <p class="frame__ref mono">cart.checkout_button</p>
+          </div>
+        </figure>
+
+        <figure class="frame frame--ok">
+          <figcaption class="frame__head">
+            <span class="frame__step mono">s4</span>
+            <span class="frame__action mono">TYPE_TEXT</span>
+            <span class="dot dot--ok"></span>
+          </figcaption>
+          <div class="frame__shot">
+            <div class="ph">
+              <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+              <div class="ph__bar">Checkout</div>
+              <div class="ph__body">
+                <div class="m-field m-field--filled">Bob Example</div>
+                <div class="m-field">Card number</div>
+                <div class="m-field">MM / YY</div>
+                <div class="m-spacer"></div>
+                <div class="m-btn">Review order</div>
+              </div>
+            </div>
+            <span class="frame__box" style="left:5%;top:16%;width:90%;height:7%"></span>
+          </div>
+          <div class="frame__body">
+            <p class="frame__desc">enter the full name</p>
+            <p class="frame__ref mono">checkout.name_input</p>
+            <p class="frame__input mono">“Bob Example”</p>
+          </div>
+        </figure>
+
+        <figure class="frame frame--ok">
+          <figcaption class="frame__head">
+            <span class="frame__step mono">s5</span>
+            <span class="frame__action mono">TAP</span>
+            <span class="dot dot--ok"></span>
+          </figcaption>
+          <div class="frame__shot">
+            <div class="ph">
+              <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+              <div class="ph__bar">Checkout</div>
+              <div class="ph__body">
+                <div class="m-field m-field--filled">Bob Example</div>
+                <div class="m-field m-field--filled">4111 1111 1111 1111</div>
+                <div class="m-field m-field--filled">03 / 28</div>
+                <div class="m-spacer"></div>
+                <div class="m-btn">Review order</div>
+              </div>
+            </div>
+            <span class="frame__box" style="left:5%;top:86%;width:90%;height:8%"></span>
+          </div>
+          <div class="frame__body">
+            <p class="frame__desc">tap “Review order”</p>
+            <p class="frame__ref mono">checkout.review_button</p>
+          </div>
+        </figure>
+
+        <!-- The failing frame draws the DEVICE capture, not the repository's picture of the
+             expected screen — and drops the box, whose coordinates describe a screen that
+             wasn't there. -->
+        <figure class="frame frame--bad">
+          <figcaption class="frame__head">
+            <span class="frame__step mono">s6</span>
+            <span class="frame__action mono">TAP</span>
+            <span class="dot dot--bad"></span>
+          </figcaption>
+          <div class="frame__shot">
+            <div class="ph">
+              <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+              <div class="ph__bar">Review order</div>
+              <div class="ph__body">
+                <div class="m-row"><div class="m-img"></div><div><div class="m-title">Sauce Labs Backpack</div><div class="m-price">$ 29.99</div></div></div>
+                <div class="m-menu">Bob Example · 4111 … 1111</div>
+                <div class="m-total">Total: $ 35.98</div>
+                <div class="m-spacer"></div>
+                <div class="m-btn">Place order</div>
+              </div>
+            </div>
+          </div>
+          <div class="frame__body">
+            <p class="frame__desc">tap “Place order”</p>
+            <p class="frame__ref mono">checkout.submit_order</p>
+            <p class="frame__msg mono">Element 'checkout.submit_order' not interactable: all 3 locators exhausted. Screen was 'checkout.review' — expected 'checkout.payment'.</p>
+            <p class="frame__note">actual screen at failure</p>
+            <a class="frame__source mono" href="#">page source</a>
+          </div>
+        </figure>
+
+      </div>
+    </main>
+  </div>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,1571 @@
+/* ---------------------------------------------------------------------------
+   Element repository — an inspector, not a dashboard.
+
+   The subject's native artifact is a labeled rectangle drawn over a device
+   screenshot, so the chrome speaks the same language: hairline rectangles,
+   coordinates and identifiers set in mono, and a single signal colour reserved
+   for "this is the element you are looking at". Everything else stays quiet.
+   --------------------------------------------------------------------------- */
+
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource-variable/jetbrains-mono";
+
+:root {
+  --ink: #12151c;
+  --panel: #1a1f29;
+  --panel-raised: #212837;
+  --line: #2c3441;
+  --text: #dde3ec;
+  --muted: #7c8798;
+  --signal: #ff7a3d;
+  --signal-dim: rgba(255, 122, 61, 0.16);
+  --ok: #4fd1a5;
+  /* Run outcomes need their own two tones. --signal stays reserved for "the element
+     you are looking at"; a failed step must not compete with it for that meaning. */
+  --warn: #e2b04a;
+  --bad: #f2666b;
+
+  --display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+
+  --rail: 3.25rem;
+  --side: 11.5rem;
+  --gutter: clamp(1rem, 2.5vw, 2rem);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--text);
+  font-family: var(--display);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+/* --- shared atoms ------------------------------------------------------- */
+
+.mono {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.count {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--muted);
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 0.875rem;
+  max-width: 46ch;
+}
+
+.status {
+  padding: var(--gutter);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+
+.status--error {
+  color: var(--signal);
+}
+
+/* --- shell: left navigation + content column ----------------------------- */
+
+.shell {
+  min-height: 100%;
+}
+
+/* Fixed rather than sticky: the nav must stay put while a long views grid or a run
+   storyboard scrolls, and it owns no scrollable content of its own. Being fixed takes
+   it out of flow entirely — which is why the content column is offset by a margin
+   rather than by a grid column: a fixed child is not laid out as a grid item, so it
+   would reserve no track and the content would slide underneath it. */
+.side {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: var(--side);
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 0 0 var(--gutter);
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  z-index: 20;
+}
+
+.side__mark {
+  display: flex;
+  align-items: center;
+  height: var(--rail);
+  padding: 0 var(--gutter) 0 1rem;
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.side__mark span {
+  color: var(--signal);
+}
+
+.side__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0 0.5rem;
+}
+
+.side__link {
+  padding: 0.35rem 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  border-left: 2px solid transparent;
+  border-radius: 2px;
+}
+
+.side__link:hover {
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+.side__link--on {
+  color: var(--text);
+  border-left-color: var(--signal);
+  background: var(--panel-raised);
+}
+
+.shell__main {
+  min-width: 0;
+  margin-left: var(--side);
+}
+
+/* Under 720px the sidebar unpins and becomes a horizontal strip above the content —
+   a fixed 11.5rem column would eat a third of a phone screen. */
+@media (max-width: 720px) {
+  .shell__main {
+    margin-left: 0;
+  }
+
+  .side {
+    position: static;
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 var(--gutter);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .side__mark {
+    border-bottom: 0;
+    padding-left: 0;
+  }
+
+  .side__nav {
+    flex-direction: row;
+    padding: 0;
+  }
+
+  .side__link {
+    border-left: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+  }
+
+  .side__link--on {
+    border-left: 0;
+    border-bottom-color: var(--signal);
+  }
+}
+
+/* --- per-page context bar ----------------------------------------------- */
+
+.rail {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: var(--rail);
+  padding: 0 var(--gutter);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.rail__spacer {
+  flex: 1;
+}
+
+.picker {
+  appearance: none;
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  padding: 0.3rem 1.75rem 0.3rem 0.6rem;
+  border-radius: 2px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 52%,
+    calc(100% - 9px) 52%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+.picker:disabled {
+  color: var(--muted);
+}
+
+.picker--block {
+  width: 100%;
+}
+
+/* --- buttons ------------------------------------------------------------ */
+
+.btn {
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--signal);
+}
+
+.btn:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+/* A button holding a spinner has to lay its contents out; every other button is text
+   only, so this is scoped to the ones that do. */
+.btn:has(.spinner) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Sized in `em` and drawn in `currentColor`, so it belongs to whatever it sits in and
+   dims with the button when that button is disabled — which it always is while spinning. */
+.spinner {
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.btn--rail {
+  color: var(--muted);
+}
+
+.btn--rail:hover {
+  color: var(--text);
+}
+
+.btn--primary {
+  border-color: var(--signal);
+  background: var(--signal-dim);
+}
+
+.btn--primary:disabled {
+  border-color: var(--line);
+  background: var(--panel-raised);
+}
+
+.btn--quiet {
+  background: transparent;
+  color: var(--muted);
+}
+
+.btn--quiet:hover:not(:disabled) {
+  color: var(--text);
+}
+
+/* --- capture panel ------------------------------------------------------ */
+
+/* The live-device strip: one row of controls that reads as instrumentation
+   attached to the grid below, not a card floating above it. */
+.capture {
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--line);
+  background: var(--panel);
+  border-radius: 2px;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 1.25rem;
+}
+
+.capture--live {
+  border-left-color: var(--ok);
+}
+
+.capture__row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.capture__idle,
+.capture__live {
+  font-size: 0.8125rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.capture__idle {
+  color: var(--muted);
+}
+
+.capture__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.capture__slug {
+  flex: 1;
+  min-width: 12rem;
+}
+
+.capture__options {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.capture__option {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.capture__option .inline__input {
+  width: 100%;
+}
+
+.capture__msg {
+  margin: 0.55rem 0 0;
+  font-size: 0.8125rem;
+  padding: 0;
+}
+
+.capture__ok {
+  color: var(--ok);
+  font-size: 0.75rem;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.back {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.back:hover {
+  color: var(--text);
+}
+
+/* --- views grid --------------------------------------------------------- */
+
+.page {
+  padding: var(--gutter);
+}
+
+.page__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 1rem;
+}
+
+/* Wraps the card so the delete control can sit on top of it — it can't sit *inside*,
+   because the card is an <a> and a nested <button> is invalid HTML. The entrance
+   animation moved out here with it so the two arrive together. */
+.card-slot {
+  position: relative;
+  animation: card-in 240ms ease backwards;
+}
+
+.card {
+  display: block;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 2px;
+  overflow: hidden;
+  transition: border-color 120ms ease;
+}
+
+.card:hover {
+  border-color: var(--signal);
+}
+
+/* Hidden until the card is pointed at or something inside it has focus: a grid of
+   delete buttons reads as a page about deleting, which this isn't. `focus-within`
+   is what keeps it reachable by keyboard. */
+.card__delete {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.card-slot:hover .card__delete,
+.card-slot:focus-within .card__delete {
+  opacity: 1;
+}
+
+.card__delete:hover,
+.card__delete:focus-visible {
+  opacity: 1;
+  color: var(--signal);
+  border-color: var(--signal);
+}
+
+/* Every card is one phone screen tall, whatever it holds. The image is positioned
+   absolutely rather than laid out in the grid because an in-flow `height: 100%` resolves
+   against an indefinite height — i.e. to `auto` — and a stitched scrolling capture
+   (960×9779) then grew the card to fifteen times its neighbours. Out of flow it
+   contributes nothing to the size and the aspect ratio holds. */
+.card__frame {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  background: var(--ink);
+  display: grid;
+  place-items: center;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.card__frame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+/* A stitched capture contained into a 9:16 frame is a hairline nobody can read, so it is
+   cropped to its top screenful instead — same scale as every other card, and the top of
+   the screen is what identifies it. The badge is what says the rest exists. */
+.card__frame img.is-tall {
+  object-fit: cover;
+  object-position: top center;
+}
+
+.card__scrollable {
+  position: absolute;
+  left: 0.35rem;
+  bottom: 0.35rem;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--ink);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.625rem;
+  line-height: 1.5;
+}
+
+.card__frame--empty {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+}
+
+.card__meta {
+  padding: 0.6rem 0.7rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card__slug {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* --- view detail -------------------------------------------------------- */
+
+.detail {
+  display: grid;
+  grid-template-columns: minmax(280px, 34vw) 1fr;
+  gap: var(--gutter);
+  padding: var(--gutter);
+  align-items: start;
+}
+
+.detail__canvas {
+  position: sticky;
+  top: calc(var(--rail) + var(--gutter));
+}
+
+.detail__side {
+  min-width: 0;
+}
+
+.field + .field {
+  margin-top: 0.85rem;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.digest {
+  margin-top: 1.1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.digest__item {
+  min-width: 0;
+}
+
+.digest__value {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+/* --- screenshot canvas + overlays --------------------------------------- */
+
+.canvas {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 2px;
+  overflow: hidden;
+  line-height: 0;
+}
+
+.canvas img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* The boxes' containing block, and the reason it exists rather than positioning them
+   against `.canvas`: a percentage `top` resolves against the containing block's height, so
+   the moment `.canvas` gained a max-height the boxes were laid out against the visible
+   window instead of the picture and collapsed into the top of the frame. This is always
+   the image's full height. */
+.canvas__stage {
+  position: relative;
+  line-height: 0;
+}
+
+/* A stitched scrolling capture is many screens tall. Laid out at full height it would
+   push the whole page down and strand the element list beside a column of pixels, so the
+   picture scrolls inside its own frame and the sticky column keeps its place. The stage
+   scrolls with it, boxes and all. */
+.canvas--tall {
+  max-height: calc(100vh - var(--rail) - var(--gutter) * 2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.canvas--empty {
+  aspect-ratio: 9 / 16;
+  display: grid;
+  place-items: center;
+  line-height: 1.5;
+  padding: 1rem;
+  text-align: center;
+}
+
+.box {
+  position: absolute;
+  border: 1px solid rgba(255, 122, 61, 0.45);
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  transition:
+    border-color 80ms ease,
+    background-color 80ms ease;
+}
+
+/* No z-index change on hover: stacking is assigned by box area in
+   ScreenshotCanvas so a nested element always sits above its parent. Raising the
+   hovered box here would let a parent cover its own children and make them
+   unreachable — you have to move the pointer through the parent to get to them. */
+.box:hover,
+.box--active {
+  border-color: var(--signal);
+  background: var(--signal-dim);
+}
+
+/* An ignored element's box is only drawn while it is hovered, so it is by
+   definition the one under inspection — signal is correct here. Dashing it is what
+   says "this one is excluded from the repository". */
+.box--ignored {
+  border-style: dashed;
+}
+
+/* The coordinate readout: the measuring-tool moment, shown only for the
+   element under inspection so the canvas never turns into a wall of numbers. */
+.box__readout {
+  position: absolute;
+  bottom: 100%;
+  left: -1px;
+  margin-bottom: 2px;
+  padding: 1px 4px;
+  background: var(--signal);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  border-radius: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.box:hover .box__readout,
+.box--active .box__readout {
+  opacity: 1;
+}
+
+/* --- element list ------------------------------------------------------- */
+
+.elements {
+  margin-top: 1.5rem;
+}
+
+.elements__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.element {
+  border-top: 1px solid var(--line);
+  padding: 0.7rem 0.6rem;
+  transition: background-color 80ms ease;
+}
+
+.element:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.element--active {
+  background: var(--panel);
+  box-shadow: inset 2px 0 0 var(--signal);
+}
+
+/* The answer to "which row is the box I just clicked?". Slow on purpose — it has to
+   still be going when the smooth scroll finishes, or you arrive after the answer.
+   It swells past --signal-dim and decays back, so it reads as a different event from
+   the steady tint of .element--active (which the click leaves behind). */
+@keyframes element-flash {
+  0% {
+    background-color: transparent;
+    box-shadow: inset 2px 0 0 var(--signal);
+  }
+  /* Early, so the swell still rises fast and only the decay stretches — a slow rise
+     would read as a fade-in rather than a flash. */
+  8% {
+    background-color: rgba(255, 122, 61, 0.28);
+    box-shadow: inset 3px 0 0 var(--signal);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 2px 0 0 var(--signal);
+  }
+}
+
+/* Duration is mirrored by FLASH_MS in ElementList.tsx, which removes the class. */
+.element--flash {
+  animation: element-flash 2800ms ease-out;
+}
+
+.element__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.element__action {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  padding: 0.1rem 0.35rem;
+}
+
+/* A row is a key/value table: a label gutter, then the value. The labels are
+   right-aligned so they form an edge against the fields they name, and the
+   gutter is narrow enough to leave a description room to be a sentence. */
+.element__field {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+
+.element__field--top {
+  align-items: baseline;
+}
+
+.element__label {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--muted);
+  width: 5.25rem;
+  flex-shrink: 0;
+  text-align: right;
+}
+
+/* --- ignored elements ---------------------------------------------------- */
+
+/* Quieter, not coloured: --signal stays reserved for the element under
+   inspection, so an ignored row must recede rather than compete. */
+.elements--ignored {
+  margin-top: 1.75rem;
+  border-left: 1px solid var(--line);
+  padding-left: 0.7rem;
+}
+
+.elements__toggle {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.elements__caret {
+  font-family: var(--mono);
+  font-size: 0.625rem;
+  color: var(--muted);
+}
+
+.elements__toggle:hover .eyebrow {
+  color: var(--text);
+}
+
+.elements__note {
+  margin: 0 0 0.75rem;
+}
+
+.element--ignored {
+  color: var(--muted);
+}
+
+.element--ignored .element__kind {
+  border-style: dashed;
+}
+
+.element__kind {
+  font-family: var(--mono);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 1px;
+  padding: 0 0.3rem;
+  flex-shrink: 0;
+}
+
+.element__desc {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  margin: 0.15rem 0 0;
+}
+
+/* Locators are a real priority chain — accessibility-id first, xpath last —
+   so the numbering is the data, not an ornament. */
+.locators {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.locator {
+  display: flex;
+  gap: 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  padding: 0.1rem 0;
+  align-items: baseline;
+}
+
+.locator__priority {
+  color: var(--signal);
+  flex-shrink: 0;
+  width: 1.4rem;
+  text-align: right;
+}
+
+.locator__strategy {
+  color: var(--muted);
+  flex-shrink: 0;
+  width: 9.5rem;
+}
+
+.locator__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.locator__health {
+  margin-left: auto;
+  color: var(--ok);
+  flex-shrink: 0;
+}
+
+/* --- inline edit -------------------------------------------------------- */
+
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+}
+
+.inline__input {
+  flex: 1;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  padding: 0.3rem 0.45rem;
+}
+
+.inline__input:hover {
+  border-color: var(--muted);
+}
+
+.inline__input:focus {
+  border-color: var(--signal);
+  outline: none;
+}
+
+.inline__input--empty::placeholder {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.inline__state {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.inline__state--error {
+  color: var(--signal);
+}
+
+/* --- dialog ------------------------------------------------------------- */
+
+.dialog {
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0;
+  width: min(24rem, calc(100vw - 2rem));
+}
+
+.dialog::backdrop {
+  background: rgba(6, 8, 12, 0.65);
+}
+
+.dialog__body {
+  padding: var(--gutter);
+}
+
+/* `.field` is a <label> here, so it needs the block box the detail panel's
+   divs get for free. */
+.dialog__body .field {
+  display: block;
+}
+
+.dialog__body .field:first-of-type {
+  margin-top: 1rem;
+}
+
+.dialog__body .inline__input {
+  width: 100%;
+}
+
+.dialog__error {
+  padding: 0.6rem 0 0;
+}
+
+/* Confirm dialogs explain instead of collecting input; the prose needs the leading
+   the form fields don't. */
+.dialog__prose {
+  margin: 0.85rem 0 0;
+}
+
+/* The trigger, not the confirm. Signal-coloured text so it reads as destructive at a
+   glance, but the outline stays quiet until hover: this one sits in the rail above every
+   view page, and a permanently boxed accent there would compete with the content it
+   labels. The full treatment below belongs to the dialog, where the button *is* the
+   decision. */
+.btn--danger-soft {
+  color: var(--signal);
+}
+
+.btn--danger-soft:hover:not(:disabled) {
+  background: var(--signal-dim);
+}
+
+/* The destructive confirm is signal-coloured — the same accent that means "this is the
+   thing you are acting on" everywhere else, rather than a second alarm colour. */
+.btn--danger {
+  border-color: var(--signal);
+  color: var(--signal);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: var(--signal-dim);
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+/* --- toasts ------------------------------------------------------------- */
+
+/* Bottom-right and out of the way: a token count reports what already happened, so it
+   must never sit over the thing the operator is about to click. `pointer-events: none`
+   on the stack keeps the empty column from swallowing clicks on the page beneath. */
+.toasts {
+  position: fixed;
+  right: var(--gutter);
+  bottom: var(--gutter);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.toast {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  max-width: min(22rem, calc(100vw - 2 * var(--gutter)));
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--signal);
+  border-radius: 3px;
+  background: var(--panel-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  animation: toast-in 160ms ease-out;
+}
+
+.toast:hover {
+  border-color: var(--signal);
+}
+
+.toast__msg {
+  font-size: 0.8125rem;
+}
+
+.toast__detail {
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* --- responsive --------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .detail {
+    grid-template-columns: 1fr;
+  }
+
+  .detail__canvas {
+    position: static;
+    max-width: 22rem;
+  }
+}
+
+/* --- run status --------------------------------------------------------- */
+
+.badge {
+  padding: 0.1rem 0.45rem;
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+
+.badge--ok {
+  color: var(--ok);
+}
+
+.badge--warn {
+  color: var(--warn);
+}
+
+.badge--bad {
+  color: var(--bad);
+}
+
+/* --- runs list ---------------------------------------------------------- */
+
+.runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.run {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto auto 6.5rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.run:hover {
+  background: var(--panel);
+}
+
+.run__test {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run__note {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.run__when {
+  text-align: right;
+}
+
+/* Below the point where five columns fit, the metadata stacks under the test name
+   rather than being truncated to nothing. */
+@media (max-width: 720px) {
+  .run {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    row-gap: 0.3rem;
+  }
+
+  .run__note,
+  .run__steps,
+  .run__when {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+/* --- run detail --------------------------------------------------------- */
+
+.run-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.run-head__test {
+  font-size: 1rem;
+  font-weight: 500;
+  margin: 0;
+}
+
+.storyboard__head {
+  margin-top: 1.75rem;
+}
+
+/* The strip scrolls inside itself; the page never scrolls sideways. */
+.storyboard {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.75rem;
+  scroll-snap-type: x proximity;
+}
+
+.frame {
+  flex: 0 0 200px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+  scroll-snap-align: start;
+  --tone: var(--muted);
+}
+
+.frame--ok {
+  --tone: var(--ok);
+}
+
+.frame--bad {
+  --tone: var(--bad);
+  border-color: var(--bad);
+}
+
+/* Steps after a failure were never attempted. Dimming says that without needing a
+   legend — they are visibly not results. */
+.frame--skipped {
+  opacity: 0.45;
+}
+
+.frame__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.6875rem;
+}
+
+.frame__action {
+  color: var(--muted);
+  margin-left: auto;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: none;
+}
+
+.frame__shot {
+  position: relative;
+  line-height: 0;
+  background: var(--ink);
+  aspect-ratio: 9 / 16;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.frame__shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.frame__box {
+  position: absolute;
+  border: 1.5px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  border-radius: 1px;
+  pointer-events: none;
+}
+
+.frame__missing {
+  font-size: 0.6875rem;
+  color: var(--muted);
+  line-height: 1.4;
+  text-align: center;
+  padding: 0 0.5rem;
+}
+
+.frame__body {
+  padding: 0.5rem 0.55rem 0.6rem;
+}
+
+.frame__desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.frame__ref,
+.frame__input,
+.frame__msg {
+  margin: 0.35rem 0 0;
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+
+.frame__ref {
+  color: var(--muted);
+}
+
+.frame__input {
+  color: var(--text);
+}
+
+.frame__msg {
+  color: var(--bad);
+  line-height: 1.35;
+}
+
+/*
+ * Marks a frame whose image came off the device at failure time rather than from the
+ * repository. Without it the two are indistinguishable, and the whole value of the
+ * captured shot is knowing you are looking at what was really on screen.
+ */
+.frame__note {
+  margin: 0.35rem 0 0;
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.frame__source {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.6875rem;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.frame__source:hover {
+  color: var(--text);
+}
+
+/* --- tool steps in the storyboard --------------------------------------- */
+
+/*
+ * A CALL_TOOL step acted outside the app, so there is no screen to show. It fills the image
+ * slot rather than collapsing, which keeps every frame the same height — a short frame in the
+ * middle of the strip reads as a rendering bug, not as "this step had no screen".
+ */
+.frame__tool {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  width: 100%;
+  height: 100%;
+  background: var(--panel);
+  text-align: center;
+}
+
+.frame__tool-ref {
+  font-size: 0.75rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.frame__tool-args {
+  margin: 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.625rem;
+  color: var(--muted);
+}
+
+.frame__tool-args div {
+  display: flex;
+  gap: 0.3rem;
+  justify-content: center;
+  overflow-wrap: anywhere;
+}
+
+.frame__tool-args dt::after {
+  content: ":";
+}
+
+.frame__tool-args dd {
+  margin: 0;
+  color: var(--text);
+}
+
+/* What the tool reported. The only evidence a tool step leaves, so it is not muted. */
+.frame__tool-out {
+  margin: 0.35rem 0 0;
+  font-size: 0.6875rem;
+  color: var(--ok);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* --- tools catalog ------------------------------------------------------ */
+
+.tools {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.tool {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.75rem 0.85rem;
+  background: var(--panel);
+}
+
+/* Not an error — the suite may simply not have run lately — so it dims rather than alarms. */
+.tool--stale {
+  opacity: 0.72;
+}
+
+.tool__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tool__ref {
+  font-size: 0.875rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.tool__seen {
+  flex: none;
+}
+
+.tool__desc {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.tool__params {
+  margin: 0.6rem 0 0;
+  display: grid;
+  gap: 0.3rem;
+  border-left: 2px solid var(--line);
+  padding-left: 0.65rem;
+}
+
+.tool__param {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) 1fr;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.tool__param dt {
+  color: var(--text);
+}
+
+.tool__param dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+.tool__optional {
+  color: var(--muted);
+  font-size: 0.625rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tool__example {
+  color: var(--muted);
+}
+
+.tool__callers {
+  margin: 0.6rem 0 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+}
+
+.tool__caller {
+  color: var(--text);
+}
+
+.tool__none {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.tool__warn {
+  margin: 0.6rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--warn);
+}
+
+@media (max-width: 32rem) {
+  .tool__param {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* A frozen gapped ring reads as a broken spinner. Close the gap and dim it instead:
+     a steady mark that pairs with the button's "Capturing…" label. */
+  .spinner {
+    border-right-color: currentColor;
+    opacity: 0.5;
+  }
+
+  /* Not just "no animation": the reveal still has to answer which row it landed on,
+     so the flash becomes a steady tint that the class removal takes away. */
+  .element--flash {
+    animation: none !important;
+    background-color: var(--signal-dim);
+  }
+}

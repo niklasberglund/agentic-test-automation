@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal E — Repository appendix</title>
+<style>
+:root {
+  --paper: #fdfdfb; --ink: #23262b; --muted: #757a84; --line: #e6e4de;
+  --ok: #1e7e4c; --bad: #b3352f; --accent: #8a5a2b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 15px/1.6 Georgia, "Times New Roman", serif; background: #eceae4; color: var(--ink); }
+.sheet { max-width: 900px; margin: 28px auto 80px; background: var(--paper); border: 1px solid var(--line);
+         box-shadow: 0 2px 24px rgba(35,38,43,.08); padding: 56px 68px; }
+.toolbar { max-width: 900px; margin: 20px auto 0; display: flex; gap: 8px; }
+.toolbar a, .toolbar button { font: 500 12.5px ui-sans-serif, system-ui, sans-serif; color: var(--muted);
+       background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 6px 13px;
+       text-decoration: none; cursor: pointer; }
+.toolbar a.active { color: var(--accent); border-color: var(--accent); }
+.toolbar .right { margin-left: auto; }
+
+h1 { font-size: 26px; margin-bottom: 4px; }
+.kicker { font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: .22em;
+          text-transform: uppercase; color: var(--accent); }
+.sub { color: var(--muted); font-style: italic; margin-bottom: 24px; }
+
+.controls { display: flex; align-items: center; gap: 10px; margin-bottom: 22px;
+            font-family: ui-sans-serif, system-ui, sans-serif; }
+.controls select, .controls button { font: 13px ui-sans-serif, system-ui, sans-serif; background: #fff;
+       border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; color: var(--ink); cursor: pointer; }
+.controls .accent { border-color: var(--accent); color: var(--accent); }
+.session { font: 12.5px ui-sans-serif, system-ui, sans-serif; border: 1px solid var(--line);
+           background: #faf8f3; border-radius: 8px; padding: 11px 15px; margin-bottom: 26px;
+           display: flex; gap: 12px; align-items: center; }
+.session .live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.session .mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.session .right { margin-left: auto; display: flex; gap: 8px; }
+.session button { font: 12px ui-sans-serif, system-ui, sans-serif; background: #fff; border: 1px solid var(--line);
+                  border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+.session button.accent { border-color: var(--accent); color: var(--accent); }
+
+.entries { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.entry { text-decoration: none; color: inherit; }
+.entry figure { text-align: center; }
+.entry .phone { display: inline-block; width: 100%; border: 1px solid var(--line); border-radius: 12px;
+                overflow: hidden; background: #fff; font: 7px ui-sans-serif, system-ui, sans-serif; }
+.entry:hover .phone { border-color: var(--accent); box-shadow: 0 4px 14px rgba(138,90,43,.15); }
+.phone .bar { background: #22223b; color: #fff; padding: 5px 8px; font-weight: 600; }
+.phone .body { padding: 5px; display: grid; gap: 4px; }
+.phone i { display: block; background: #fff; border: 1px solid #e3e3e8; border-radius: 3px; height: 12px; }
+.phone i.dark { background: #22223b; border-color: #22223b; }
+figcaption { font: italic 12.5px Georgia, serif; color: var(--muted); margin-top: 8px; }
+figcaption b { font: 600 12.5px var(--mono); color: var(--ink); font-style: normal; }
+
+@media print {
+  body { background: #fff; } .toolbar, .controls, .session { display: none; }
+  .sheet { box-shadow: none; border: 0; margin: 0; max-width: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <a href="index.html">Report</a><a href="runs.html">Run log</a><a href="views.html" class="active">Repository appendix</a>
+  <span class="right"></span>
+  <button onclick="window.print()">⎙ Print / PDF</button>
+</div>
+
+<article class="sheet">
+  <div class="kicker">Appendix B</div>
+  <h1>The element repository</h1>
+  <p class="sub">Six views captured from My Demo App 1.0, forty-five elements — the ground truth every plan in this report was mapped against.</p>
+
+  <div class="controls">
+    <select><option>My Demo App</option></select>
+    <select><option>1.0</option><option>0.9</option></select>
+    <button>+ app</button><button>+ version</button>
+  </div>
+
+  <div class="session">
+    <span class="live"></span><b style="font-family:ui-sans-serif,system-ui">Device session live</b>
+    <span class="mono">Pixel 7 Pro · Android 34 · appium 127.0.0.1:4723 · 6 captures</span>
+    <div class="right"><button class="accent">Capture view</button><button>End session</button></div>
+  </div>
+
+  <div class="entries" id="entries"></div>
+</article>
+
+<script>
+const VIEWS = [
+  ["catalog", "Product catalog grid", 9, 4],
+  ["nav", "Navigation menu drawer", 6, 5],
+  ["login", "Login form", 7, 3],
+  ["product", "Product detail", 8, 3],
+  ["cart", "Shopping cart", 6, 3],
+  ["checkout", "Checkout payment form", 9, 4],
+];
+document.getElementById("entries").innerHTML = VIEWS.map(([slug, desc, n, rows], i) => `
+  <a class="entry" href="view.html">
+    <figure>
+      <div class="phone"><div class="bar">My Demo App</div>
+        <div class="body">${"<i></i>".repeat(rows)}<i class="dark"></i></div></div>
+      <figcaption>Fig. B.${i + 1} — <b>${slug}</b> · ${desc.toLowerCase()} · ${n} elements</figcaption>
+    </figure>
+  </a>`).join("");
+</script>
+</body>
+</html>

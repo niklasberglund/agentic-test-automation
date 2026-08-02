@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal C — Views</title>
+<style>
+:root {
+  --ink: #12151c; --panel: #1a1f29; --panel-2: #212837; --line: #2c3441;
+  --text: #dde3ec; --muted: #7c8798; --signal: #ff7a3d; --signal-dim: rgba(255,122,61,.16);
+  --ok: #4fd1a5; --bad: #f2666b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--ink); color: var(--text);
+       display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+.side { border-right: 1px solid var(--line); overflow-y: auto; background: var(--panel); }
+.side__head { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+.side__head h1 { font-size: 14px; } .side__head h1 b { color: var(--signal); }
+.nav { display: flex; gap: 4px; margin-top: 12px; }
+.nav a { flex: 1; text-align: center; text-decoration: none; color: var(--muted); font-size: 12px;
+         padding: 6px 0; border: 1px solid var(--line); border-radius: 6px; }
+.nav a.active { color: var(--signal); border-color: var(--signal); background: var(--signal-dim); }
+.pickers { padding: 14px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.picker { background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+          border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 12.5px; }
+.btn { background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+       border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.btn:hover { border-color: var(--signal); }
+.session { padding: 14px 16px; }
+.session .box { border: 1px solid var(--line); border-radius: 8px; padding: 11px 13px; background: var(--panel-2); }
+.session .live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); display: inline-block;
+                 box-shadow: 0 0 7px var(--ok); margin-right: 7px; }
+.session b { font-size: 12.5px; }
+.session .mono { font-family: var(--mono); font-size: 10.5px; color: var(--muted); display: block; margin: 5px 0 9px; }
+.session .btn--cap { width: 100%; background: var(--signal-dim); border-color: var(--signal); color: var(--signal); }
+
+.main { overflow-y: auto; padding: 26px 34px 60px; }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.head h2 { font-size: 18px; font-weight: 600; }
+.head .count { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px;
+               padding: 1px 9px; font-size: 12px; color: var(--muted); font-family: var(--mono); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; }
+.card-slot { position: relative; }
+.card { display: block; text-decoration: none; color: inherit; }
+.card__frame { border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+               aspect-ratio: 9/16; max-height: 300px; }
+.card:hover .card__frame { border-color: var(--signal); box-shadow: 0 6px 24px rgba(255,122,61,.12); }
+.card__meta { display: flex; align-items: baseline; padding: 8px 2px 0; gap: 8px; }
+.card__slug { font-family: var(--mono); font-size: 12.5px; }
+.card__meta .count { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.card__delete { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 6px;
+                border: 1px solid var(--line); background: rgba(18,21,28,.88); color: var(--muted);
+                cursor: pointer; opacity: 0; transition: .15s; }
+.card-slot:hover .card__delete { opacity: 1; }
+.card__delete:hover { color: var(--bad); border-color: var(--bad); }
+
+.ph { font-size: 9px; color: #222; background: #f6f6f8; height: 100%; }
+.ph .stat { background: #fff; color: #555; padding: 3px 9px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 7px 10px; font-weight: 600; font-size: 10px; }
+.ph .body { padding: 7px; }
+.menu-item { background: #fff; border: 1px solid #e3e3e8; border-radius: 5px; padding: 6px 8px; margin-bottom: 5px; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 5px; padding: 6px 8px; margin-bottom: 6px; color: #888; }
+.btnP { background: #22223b; color: #fff; border-radius: 5px; padding: 7px; text-align: center; font-weight: 600; }
+.prod { background: #fff; margin-bottom: 6px; border-radius: 6px; padding: 6px; border: 1px solid #e3e3e8; }
+.prod .img { height: 30px; border-radius: 4px; background: #d9dce3; margin-bottom: 4px; }
+.prod .nm { font-weight: 600; } .prod .pr { color: #2f7d4f; }
+.prodrow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cartrow { display: flex; gap: 6px; background: #fff; border: 1px solid #e3e3e8; border-radius: 6px; padding: 6px; margin-bottom: 6px; align-items: center; }
+.cartrow .img { width: 26px; height: 26px; border-radius: 4px; background: #d9dce3; flex: none; }
+.total { text-align: right; font-weight: 700; padding: 4px 2px; }
+</style>
+</head>
+<body>
+
+<aside class="side">
+  <div class="side__head">
+    <h1>agentic<b>/</b>reports</h1>
+    <div class="nav">
+      <a href="index.html">Reports</a><a href="views.html" class="active">Views</a><a href="runs.html">Runs</a>
+    </div>
+  </div>
+  <div class="pickers">
+    <select class="picker"><option>My Demo App</option></select>
+    <select class="picker"><option>1.0</option><option>0.9</option></select>
+    <button class="btn">+ app</button>
+    <button class="btn">+ version</button>
+  </div>
+  <div class="session">
+    <div class="box">
+      <b><span class="live"></span>Device session live</b>
+      <span class="mono">Pixel 7 Pro · Android 34<br>appium 127.0.0.1:4723 · 6 captures</span>
+      <button class="btn btn--cap">Capture view</button>
+    </div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="head"><h2>Views</h2><span class="count">6</span></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<script>
+const SCREENS = {
+  catalog: `<div class="prodrow"><div class="prod"><div class="img"></div><div class="nm">Sauce Labs Backpack</div><div class="pr">$ 29.99</div></div>
+            <div class="prod"><div class="img" style="background:#c9cdd8"></div><div class="nm">Sauce Labs Bike Light</div><div class="pr">$ 9.99</div></div>
+            <div class="prod"><div class="img" style="background:#cfd3dd"></div><div class="nm">Bolt T-Shirt</div><div class="pr">$ 15.99</div></div>
+            <div class="prod"><div class="img" style="background:#d5d8e0"></div><div class="nm">Fleece Jacket</div><div class="pr">$ 49.99</div></div></div>`,
+  nav: `<div class="menu-item">Catalog</div><div class="menu-item">Webview</div><div class="menu-item">Log In</div><div class="menu-item">Cart <span style="float:right;background:#22223b;color:#fff;border-radius:8px;padding:0 6px">1</span></div><div class="menu-item">About</div>`,
+  login: `<div class="field">bob@example.com</div><div class="field">••••••</div><div class="btnP">Login</div>`,
+  product: `<div class="prod"><div class="img" style="height:90px"></div><div class="nm">Sauce Labs Backpack</div><div class="pr">$ 29.99</div></div>
+            <div class="menu-item">★ ★ ★ ★ ☆</div><div class="btnP">Add to cart</div>`,
+  cart: `<div class="cartrow"><div class="img"></div><div><div class="nm" style="font-weight:600">Sauce Labs Backpack</div><div class="pr" style="color:#2f7d4f">$ 29.99</div></div></div>
+         <div class="total">Total: $ 29.99</div><div class="btnP">Proceed to checkout</div>`,
+  checkout: `<div class="field">Bob Example</div><div class="field">4111 1111 1111 1111</div><div class="field">03 / 28</div><div class="btnP">Review order</div>`,
+};
+const VIEWS = [["catalog",9],["nav",6],["login",7],["product",8],["cart",6],["checkout",9]];
+document.getElementById("grid").innerHTML = VIEWS.map(([slug, n]) => `
+  <div class="card-slot">
+    <a class="card" href="view.html">
+      <div class="card__frame"><div class="ph">
+        <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+        <div class="bar">My Demo App</div>
+        <div class="body">${SCREENS[slug]}</div>
+      </div></div>
+      <div class="card__meta"><span class="card__slug">${slug}</span><span class="count">${n}</span></div>
+    </a>
+    <button class="card__delete" title="Delete view">✕</button>
+  </div>`).join("");
+</script>
+</body>
+</html>

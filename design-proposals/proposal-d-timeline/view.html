@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal D — View detail</title>
+<style>
+:root {
+  --bg: #101418; --panel: #171d24; --panel-2: #1e2630; --line: #28323e;
+  --text: #d7e0ea; --muted: #71808f; --ok: #3fca8b; --bad: #f45d5d; --accent: #4dd0e1;
+  --signal: #ff7a3d; --signal-dim: rgba(255,122,61,.15);
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 13px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.top { display: flex; align-items: center; gap: 16px; padding: 0 18px; height: 48px; background: var(--panel);
+       border-bottom: 1px solid var(--line); }
+.top .brand { font-weight: 700; } .top .brand b { color: var(--accent); }
+.top nav { display: flex; gap: 2px; margin-left: 10px; }
+.top nav a { color: var(--muted); text-decoration: none; padding: 5px 11px; border-radius: 6px; font-size: 12px; }
+.top nav a.active { background: var(--panel-2); color: var(--accent); }
+.top .env { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; }
+
+.wrap { display: grid; grid-template-columns: minmax(280px, 1fr) 1.3fr; height: calc(100vh - 48px); }
+.canvas { overflow: auto; display: grid; place-items: center; padding: 26px; border-right: 1px solid var(--line); }
+.shot { position: relative; width: 240px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.box { position: absolute; border: 2px solid var(--signal); border-radius: 4px; background: var(--signal-dim);
+       display: grid; place-items: start; }
+.box i { font: 600 9px var(--mono); color: var(--signal); background: var(--bg); padding: 0 3px; border-radius: 2px; }
+.box.dashed { border-style: dashed; opacity: .55; }
+
+.panel { overflow-y: auto; padding: 20px 24px 60px; }
+.back { color: var(--muted); text-decoration: none; font-size: 12px; }
+.panel h1 { font-family: var(--mono); font-size: 17px; margin: 8px 0 2px; }
+.panel .desc { color: var(--muted); margin-bottom: 14px; font-size: 12.5px; }
+.digest { display: flex; gap: 18px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+          border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px;
+          background: var(--panel); flex-wrap: wrap; }
+.digest a { color: var(--accent); text-decoration: none; }
+.btn { background: var(--panel-2); border: 1px solid var(--line); color: var(--bad); border-radius: 6px;
+       padding: 5px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.btn:hover { border-color: var(--bad); }
+h3 { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
+     font-family: var(--mono); margin: 18px 0 8px; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 8px; overflow: hidden; font-size: 12px; }
+td, th { padding: 8px 11px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; font-family: var(--mono); }
+tr:last-child td { border-bottom: 0; }
+tr.ig td { opacity: .5; }
+.num { font: 600 11px var(--mono); color: var(--signal); }
+.slug { font-family: var(--mono); }
+.kind { font-size: 9.5px; font-family: var(--mono); padding: 1px 5px; border-radius: 3px;
+        background: var(--panel-2); border: 1px solid var(--line); color: var(--accent); }
+.loc { font-family: var(--mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.loc b { color: var(--text); font-weight: 500; } .hits { color: var(--ok); }
+.rowbtn { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 5px;
+          font-size: 10.5px; padding: 2px 8px; cursor: pointer; }
+.rowbtn:hover { color: var(--bad); border-color: var(--bad); }
+
+.ph { font-size: 9px; color: #222; background: #f6f6f8; }
+.ph .stat { background: #fff; color: #555; padding: 3px 9px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 7px 10px; font-weight: 600; font-size: 10px; }
+.ph .body { padding: 10px; height: 370px; position: relative; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 5px; padding: 8px 9px; margin-bottom: 9px; color: #555; }
+.btnP { background: #22223b; color: #fff; border-radius: 5px; padding: 9px; text-align: center; font-weight: 600; }
+.err { color: #b03030; background: #fdecec; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+.logoP { text-align: center; font-weight: 700; color: #22223b; padding: 24px 0 16px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <span class="brand">agentic<b>/</b>timeline</span>
+  <nav>
+    <a href="index.html">Timeline</a><a href="runs.html">Runs</a><a href="views.html" class="active">Views</a>
+  </nav>
+  <span class="env">My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <section class="canvas">
+    <div class="shot">
+      <div class="ph">
+        <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+        <div class="bar">My Demo App</div>
+        <div class="body">
+          <div class="logoP">My Demo App</div>
+          <div class="field">bob@example.com</div>
+          <div class="field">••••••</div>
+          <div class="btnP">Login</div>
+          <div class="err" style="margin-top:10px">Provided credentials do not match any user in this service.</div>
+          <div class="box" style="left:12px;top:18px;width:calc(100% - 24px);height:42px"><i>1</i></div>
+          <div class="box" style="left:12px;top:88px;width:calc(100% - 24px);height:36px"><i>2</i></div>
+          <div class="box" style="left:12px;top:133px;width:calc(100% - 24px);height:36px"><i>3</i></div>
+          <div class="box" style="left:12px;top:178px;width:calc(100% - 24px);height:38px"><i>4</i></div>
+          <div class="box" style="left:12px;top:228px;width:calc(100% - 24px);height:34px"><i>5</i></div>
+          <div class="box dashed" style="left:56%;top:276px;width:38%;height:18px"><i>6</i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <a class="back" href="views.html">← views</a>
+    <h1>login</h1>
+    <p class="desc">Login form with username and password fields and a submit button.</p>
+    <div class="digest">
+      <span>fp 9f2c…e77a</span><span>active</span><span>crawler</span><a href="#">page source 3d91…bc</a>
+    </div>
+    <button class="btn">delete view</button>
+
+    <h3>Elements — 5 active</h3>
+    <table>
+      <thead><tr><th></th><th>Slug</th><th>Kind</th><th>Locators</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="num">1</td><td class="slug">logo</td><td><span class="kind">IMAGE</span></td>
+          <td class="loc">✦ <b>resource-id</b> …:id/logoIV <span class="hits">· 41</span></td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">2</td><td class="slug">username_input</td><td><span class="kind">INPUT</span></td>
+          <td class="loc">✦ <b>resource-id</b> …:id/userNameET <span class="hits">· 38</span><br>✦ <b>xpath</b> //android.widget.EditText[1]</td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">3</td><td class="slug">password_input</td><td><span class="kind">INPUT</span></td>
+          <td class="loc">✦ <b>resource-id</b> …:id/passwordET <span class="hits">· 38</span></td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">4</td><td class="slug">login_button</td><td><span class="kind">BUTTON</span></td>
+          <td class="loc">✦ <b>accessibility-id</b> Login <span class="hits">· 36</span><br>✦ <b>resource-id</b> …:id/loginBtn</td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">5</td><td class="slug">error_text</td><td><span class="kind">TEXT</span></td>
+          <td class="loc">✦ <b>resource-id</b> …:id/errorTV <span class="hits">· 12</span></td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+      </tbody>
+    </table>
+
+    <h3>Ignored — 1</h3>
+    <table><tbody>
+      <tr class="ig"><td class="num">6</td><td class="slug">element_6</td><td><span class="kind">TEXT</span></td>
+        <td class="loc">✦ <b>xpath</b> //android.widget.Button/android.widget.TextView</td>
+        <td><button class="rowbtn">restore</button></td></tr>
+    </tbody></table>
+  </section>
+</div>
+</body>
+</html>

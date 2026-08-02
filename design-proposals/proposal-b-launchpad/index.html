@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B — Launchpad</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.launch { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+.launch h1 { font-size: 20px; }
+.launch .sel { border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+               padding: 7px 12px; font: inherit; font-weight: 600; }
+.launch .meta { color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 14px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.kpi b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+         color: var(--muted); font-weight: 600; margin-bottom: 6px; }
+.kpi .v { font-size: 22px; font-weight: 700; }
+.kpi .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.kpi .v .ok { color: var(--ok); } .kpi .v .bad { color: var(--bad); }
+
+.grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; margin-bottom: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px;
+     text-transform: uppercase; letter-spacing: .05em; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 10px; border-bottom: 1px solid #eef1f5; }
+tr:last-child td { border-bottom: 0; }
+tr.click { cursor: pointer; } tr.click:hover td { background: #f7f8fc; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 7px; }
+.dot.p { background: var(--ok); } .dot.f { background: var(--bad); }
+.ratebar { height: 6px; border-radius: 3px; background: #eef1f5; overflow: hidden; width: 110px; display: inline-block; vertical-align: middle; }
+.ratebar i { display: block; height: 100%; background: var(--ok); }
+.ratebar.low i { background: var(--bad); }
+.badge { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 4px; letter-spacing: .04em; }
+.badge.PASSED { background: #e2f5ec; color: var(--ok); }
+.badge.FAILED { background: #fbe5e8; color: var(--bad); }
+.tag { font-size: 11px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line);
+       border-radius: 4px; padding: 1px 6px; margin-right: 4px; }
+
+/* drawer */
+.scrim { position: fixed; inset: 0; background: rgba(20,24,35,.35); opacity: 0; pointer-events: none; transition: .2s; }
+.scrim.on { opacity: 1; pointer-events: auto; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 560px; background: var(--card);
+          box-shadow: -8px 0 30px rgba(20,24,35,.18); transform: translateX(100%); transition: .22s;
+          padding: 24px 26px; overflow-y: auto; z-index: 10; }
+.drawer.on { transform: none; }
+.drawer .x { float: right; border: 1px solid var(--line); background: none; border-radius: 6px;
+             width: 28px; height: 28px; cursor: pointer; color: var(--muted); }
+.drawer h2 { font-size: 17px; margin: 4px 0 2px; padding-right: 40px; }
+.drawer .crumb { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.step { display: flex; gap: 10px; align-items: center; padding: 9px 4px; border-bottom: 1px solid #eef1f5; font-size: 13px; }
+.step .id { font-family: var(--mono); color: var(--muted); width: 28px; font-size: 12px; }
+.act { font-family: var(--mono); font-size: 10.5px; padding: 2px 6px; border-radius: 4px;
+       background: #eef0fd; color: var(--accent); flex: none; }
+.step .ref { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-left: auto; }
+.step.failed { color: var(--bad); }
+.msg { background: #fbe5e8; border-radius: 6px; padding: 10px 12px; font-family: var(--mono);
+       font-size: 12px; color: var(--bad); margin: 8px 0; }
+.kv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 14px 0; font-size: 12.5px; }
+.kv b { color: var(--muted); font-weight: 500; display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.kv span { font-family: var(--mono); }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="index.html" class="active">Launches</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a><a href="runs.html">Runs</a><a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="launch">
+    <h1>Launch</h1>
+    <select class="sel"><option>e2eTest #42 — today 14:02</option><option>e2eTest #41 — yesterday 18:44</option><option>e2eTest #40 — yesterday 09:12</option></select>
+    <span class="meta">trigger: ./gradlew :samples:e2e-tests:e2eTest · agentic.tags=smoke,auth,catalog,checkout,demo</span>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><b>Result</b><div class="v"><span class="ok">5</span> / <span class="bad">3</span></div><div class="sub">passed / failed of 8</div></div>
+    <div class="kpi"><b>Pass rate</b><div class="v">62.5%</div><div class="sub">▲ from 50% in #41</div></div>
+    <div class="kpi"><b>Duration</b><div class="v">2m 54s</div><div class="sub">device time, 8 tests</div></div>
+    <div class="kpi"><b>Plan cache</b><div class="v">7 / 8</div><div class="sub">1 generated (gen 1) · 0 re-plans</div></div>
+    <div class="kpi"><b>Token spend</b><div class="v">6 016</div><div class="sub">4 812 in · 1 204 out</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Pass rate — last 14 launches</h3>
+      <svg viewBox="0 0 560 150" width="100%" height="150" id="trend"></svg>
+      <div class="legend"><span><i style="background:var(--ok)"></i>passed</span><span><i style="background:var(--bad)"></i>failed</span></div>
+    </div>
+    <div class="card">
+      <h3>Failures this launch</h3>
+      <table id="fails"></table>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <h3>Suite health — launch #42</h3>
+    <table id="suites">
+      <thead><tr><th>Suite</th><th>Tests</th><th>Result</th><th>Pass rate (14 launches)</th><th>Avg duration</th><th>Tags</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Launch history</h3>
+    <table id="launches">
+      <thead><tr><th>Launch</th><th>When</th><th>App version</th><th>Result</th><th>Duration</th><th>Plan cache</th><th>Tokens</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<aside class="drawer" id="drawer"></aside>
+
+<script>
+const TESTS = [
+  { suite: "tests/login.test.md", name: "User can log in with valid credentials", st: "PASSED", dur: "18.4s", tags: ["smoke","auth"] },
+  { suite: "tests/login.test.md", name: "User sees an error with wrong password", st: "PASSED", dur: "14.1s", tags: ["auth"] },
+  { suite: "tests/catalog.test.md", name: "Catalog lists products after launch", st: "PASSED", dur: "9.8s", tags: ["smoke","catalog"] },
+  { suite: "tests/catalog.test.md", name: "User can filter by category", st: "FAILED", dur: "22.7s", tags: ["catalog"],
+    at: "s4 SCROLL_TO", msg: "Element 'products.last_product' not found after 5 swipe attempts.",
+    plan: "pl_a452 · gen 4 · cache HIT" },
+  { suite: "tests/navigation.test.md", name: "Every menu entry opens its screen", st: "PASSED", dur: "26.2s", tags: ["smoke","nav"] },
+  { suite: "tests/checkout.test.md", name: "User can add a product to the cart", st: "PASSED", dur: "21.3s", tags: ["checkout"],
+    plan: "pl_5b19 · gen 1 · GENERATED · 4 812 in / 1 204 out" },
+  { suite: "tests/checkout.test.md", name: "User can complete checkout", st: "FAILED", dur: "31.9s", tags: ["checkout"],
+    at: "s6 TAP", msg: "Element 'checkout.submit_order' not interactable: all 3 locators exhausted.",
+    plan: "pl_c8d1 · gen 2 · cache HIT" },
+  { suite: "tests/failure-capture-demo.test.md", name: "Catalog shows the wrong product title", st: "FAILED", dur: "15.6s", tags: ["demo"],
+    at: "s6 ASSERT", msg: "Assertion failed: expected 'Sauce Labs Onesie', was 'Sauce Labs Backpack'.",
+    plan: "pl_d003 · gen 1 · cache HIT" },
+];
+
+const SUITES = [
+  { name: "tests/login.test.md", tests: "2 / 2", rate: 100, avg: "16.2s", tags: ["smoke","auth"] },
+  { name: "tests/catalog.test.md", tests: "1 / 2", rate: 71, avg: "16.3s", tags: ["smoke","catalog"] },
+  { name: "tests/navigation.test.md", tests: "1 / 1", rate: 93, avg: "25.0s", tags: ["smoke","nav"] },
+  { name: "tests/checkout.test.md", tests: "1 / 2", rate: 64, avg: "26.6s", tags: ["checkout"] },
+  { name: "tests/failure-capture-demo.test.md", tests: "0 / 1", rate: 12, avg: "15.4s", tags: ["demo"] },
+];
+
+const LAUNCHES = [
+  ["#42","today 14:02","1.0",[5,3],"2m 54s","7/8","6 016"],
+  ["#41","yesterday 18:44","1.0",[4,4],"3m 31s","8/8","0"],
+  ["#40","yesterday 09:12","1.0",[7,1],"2m 41s","8/8","0"],
+  ["#39","2 days ago","0.9",[6,2],"3m 02s","5/8","14 930"],
+  ["#38","3 days ago","0.9",[8,0],"2m 38s","8/8","0"],
+];
+
+// trend chart
+const trend = document.getElementById("trend");
+const data = [[6,2],[7,1],[5,3],[8,0],[7,1],[6,2],[4,4],[7,1],[8,0],[6,2],[4,4],[5,3],[7,1],[5,3]];
+const bw = 560 / data.length;
+trend.innerHTML = data.map((d, i) => {
+  const tot = d[0] + d[1], hp = d[0] / tot * 120, hf = d[1] / tot * 120;
+  return `<rect x="${i * bw + 6}" y="${130 - hp}" width="${bw - 12}" height="${hp}" rx="2" fill="var(--ok)"/>
+          <rect x="${i * bw + 6}" y="${130 - hp - hf}" width="${bw - 12}" height="${hf}" rx="2" fill="var(--bad)"/>`;
+}).join("") + `<line x1="0" y1="130" x2="560" y2="130" stroke="var(--line)"/>`;
+
+// failures table
+document.getElementById("fails").innerHTML = TESTS.filter(t => t.st === "FAILED").map((t, i) => `
+  <tr class="click" data-i="${TESTS.indexOf(t)}">
+    <td><span class="dot f"></span>${t.name}</td>
+    <td class="mono" style="color:var(--muted)">${t.at}</td>
+  </tr>`).join("");
+
+// suites table
+document.querySelector("#suites tbody").innerHTML = SUITES.map(s => `
+  <tr>
+    <td class="mono">${s.name}</td><td>${s.tests}</td>
+    <td><span class="ratebar ${s.rate < 50 ? "low" : ""}"><i style="width:${s.rate}%"></i></span> <span class="mono">${s.rate}%</span></td>
+    <td class="mono" style="color:var(--muted)">${s.avg}</td>
+    <td>${s.tags.map(t => `<span class="tag">${t}</span>`).join("")}</td>
+  </tr>`).join("");
+
+// launches table
+document.querySelector("#launches tbody").innerHTML = LAUNCHES.map(l => `
+  <tr class="click">
+    <td class="mono"><b>${l[0]}</b></td><td>${l[1]}</td><td class="mono">${l[2]}</td>
+    <td><span class="dot p"></span>${l[3][0]} &nbsp;<span class="dot f"></span>${l[3][1]}</td>
+    <td class="mono">${l[4]}</td><td class="mono">${l[5]}</td><td class="mono">${l[6]}</td>
+  </tr>`).join("");
+
+// drawer
+const drawer = document.getElementById("drawer"), scrim = document.getElementById("scrim");
+document.getElementById("fails").addEventListener("click", e => {
+  const row = e.target.closest("tr"); if (!row) return;
+  const t = TESTS[+row.dataset.i];
+  drawer.innerHTML = `
+    <button class="x" onclick="closeDrawer()">✕</button>
+    <div class="crumb">${t.suite}</div>
+    <h2>${t.name}</h2>
+    <span class="badge ${t.st}">${t.st}</span> ${t.tags.map(x => `<span class="tag">${x}</span>`).join("")}
+    <div class="kv">
+      <div><b>Duration</b><span>${t.dur}</span></div>
+      <div><b>Failed at</b><span>${t.at}</span></div>
+      <div><b>Plan</b><span>${t.plan}</span></div>
+      <div><b>Device</b><span>Pixel 7 Pro · Android 34</span></div>
+    </div>
+    <div class="msg">${t.msg}</div>
+    <p style="font-size:12.5px;color:var(--muted)">Failure screenshot and page source attached ·
+       <a href="test.html" style="color:var(--accent)">open full test-case history →</a></p>`;
+  drawer.classList.add("on"); scrim.classList.add("on");
+});
+function closeDrawer() { drawer.classList.remove("on"); scrim.classList.remove("on"); }
+scrim.onclick = closeDrawer;
+</script>
+</body>
+</html>

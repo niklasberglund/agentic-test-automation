@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal H — Problems</title>
+<style>
+:root {
+  --bg: #171a21; --panel: #1e222b; --panel-2: #232834; --line: #2c3341;
+  --text: #dde3ec; --muted: #7c8798;
+  --ok: #43c580; --bad: #f05555; --warn: #f5c542;
+  --accent: #6c7bf5;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text);
+       display: grid; grid-template-columns: 64px minmax(400px, 480px) 1fr; height: 100vh; }
+
+/* ---- icon rail (same chrome as A) ---- */
+.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex;
+        flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; }
+.rail .logo { width: 34px; height: 34px; border-radius: 50%; margin-bottom: 14px;
+  background: conic-gradient(#f05555, #f5c542, #43c580, #6c7bf5, #a06cf5, #f05555); }
+.rail a { width: 44px; padding: 8px 0 6px; border-radius: 8px; text-align: center;
+          color: var(--muted); text-decoration: none; font-size: 9.5px; }
+.rail a .ic { font-size: 17px; display: block; }
+.rail a.active { background: #2b3a67; color: #cdd6ff; }
+.rail a:hover { color: var(--text); }
+.rail .sp { flex: 1; }
+
+/* ---- categories pane ---- */
+.mid { border-right: 1px solid var(--line); overflow-y: auto; }
+.mid__head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.mid__head h1 { font-size: 16px; font-weight: 600; }
+.mid__head select { margin-left: auto; background: var(--panel-2); border: 1px solid var(--line);
+                    color: var(--text); border-radius: 6px; padding: 5px 9px; font: inherit; font-size: 12px; }
+.subnote { padding: 0 16px 12px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); }
+.pill { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: inline-grid;
+        place-items: center; font-size: 12px; font-weight: 600; color: #14171d; }
+.pill.f { background: var(--bad); } .pill.p { background: var(--ok); }
+
+.cat { border-bottom: 1px solid var(--line); }
+.cat__row { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; cursor: pointer; }
+.cat__row:hover { background: var(--panel); }
+.cat.sel { background: #27324a; box-shadow: inset 2px 0 0 var(--bad); }
+.cat__ic { width: 26px; height: 26px; border-radius: 7px; background: rgba(240,85,85,.13); color: var(--bad);
+           display: grid; place-items: center; font-size: 13px; flex: none; margin-top: 1px; }
+.cat__sig { font-family: var(--mono); font-size: 12px; line-height: 1.5; }
+.cat__meta { display: flex; gap: 10px; margin-top: 5px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+.cat__meta .mono { font-family: var(--mono); }
+.cat__badges { margin-left: auto; display: flex; gap: 5px; flex: none; }
+.trend { display: flex; gap: 2px; align-items: center; }
+.trend i { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
+.trend i.f { background: var(--bad); }
+
+.sec-h { padding: 14px 16px 6px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+         color: var(--muted); font-family: var(--mono); }
+.clean { border-bottom: 1px solid var(--line); padding: 8px 16px; display: flex; gap: 9px;
+         align-items: center; font-size: 12.5px; color: var(--muted); }
+.clean .nm { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clean .dur { margin-left: auto; font-family: var(--mono); font-size: 11px; }
+
+/* ---- detail pane ---- */
+.detail { overflow-y: auto; padding: 22px 28px 60px; }
+.crumb { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-bottom: 6px; }
+.detail h2 { font-size: 18px; font-weight: 600; font-family: var(--mono); line-height: 1.5; }
+.badge { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; padding: 3px 9px; border-radius: 4px; }
+.badge.FAILED { background: rgba(240,85,85,.15); color: var(--bad); }
+.badge.WATCH { background: rgba(245,197,66,.15); color: var(--warn); }
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px;
+        background: var(--line); border: 1px solid var(--line); border-radius: 8px;
+        overflow: hidden; margin: 16px 0 20px; }
+.meta div { background: var(--panel); padding: 9px 13px; }
+.meta b { display: block; font-size: 10.5px; color: var(--muted); font-weight: 500;
+          text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+.meta span { font-family: var(--mono); font-size: 12px; }
+.meta span.warn { color: var(--warn); }
+
+h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 22px 0 10px; }
+.suspect { display: flex; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line);
+           border-radius: 8px; padding: 13px 16px; }
+.suspect .ref { font-family: var(--mono); font-size: 13px; color: var(--text); }
+.suspect .note { color: var(--muted); font-size: 12px; }
+.suspect a { margin-left: auto; color: var(--accent); text-decoration: none; font-size: 12.5px; flex: none; }
+.healthbar { width: 120px; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.healthbar i { display: block; height: 100%; background: linear-gradient(90deg, var(--bad) 60%, var(--ok) 60%); }
+
+.affected { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.af { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: var(--panel);
+      border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.af:last-child { border-bottom: 0; }
+.af .launch { font-family: var(--mono); font-size: 11.5px; color: var(--accent); width: 38px; }
+.af .step { font-family: var(--mono); font-size: 11.5px; color: var(--bad); width: 30px; }
+.af .dur { margin-left: auto; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.attgrid { display: flex; gap: 18px; align-items: flex-start; }
+.phone { width: 180px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+         background: #f6f6f8; color: #222; font-size: 8.5px; flex: none; }
+.phone .stat { background: #fff; color: #555; padding: 2px 8px; display: flex; justify-content: space-between; }
+.phone .bar { background: #22223b; color: #fff; padding: 6px 9px; font-weight: 600; }
+.phone .prod { background: #fff; margin: 5px; border-radius: 5px; padding: 5px; border: 1px solid #e3e3e8; }
+.phone .img { height: 26px; border-radius: 3px; background: #d9dce3; margin-bottom: 3px; }
+.cap { font: 10px var(--mono); color: var(--muted); margin-top: 5px; }
+.attnote { color: var(--muted); font-size: 12px; max-width: 340px; }
+.attnote a { color: var(--accent); }
+.empty { color: var(--muted); text-align: center; margin-top: 40vh; }
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <div class="logo"></div>
+  <a href="#"><span class="ic">⌂</span>Overview</a>
+  <a href="index.html" class="active"><span class="ic">⚑</span>Problems</a>
+  <a href="runs.html"><span class="ic">⎇</span>Runs</a>
+  <a href="#"><span class="ic">◔</span>Graphs</a>
+  <a href="#"><span class="ic">▦</span>Timeline</a>
+  <div class="sp"></div>
+  <a href="views.html"><span class="ic">▣</span>Views</a>
+</nav>
+
+<section class="mid">
+  <div class="mid__head">
+    <h1>Problems</h1>
+    <select><option>last 8 launches</option><option>launch #42 only</option><option>last 30 days</option></select>
+  </div>
+  <p class="subnote">Failures grouped by error signature across launches. Status:
+    <span class="pill f">7</span> <span class="pill p">13</span></p>
+
+  <div class="cat sel">
+    <div class="cat__row">
+      <span class="cat__ic">⚑</span>
+      <span>
+        <span class="cat__sig">Element 'checkout.submit_order' not interactable: all 3 locators exhausted</span>
+        <span class="cat__meta">
+          <span class="mono">1 test · 3 launches</span>
+          <span class="trend"><i class="f"></i><i class="f"></i><i></i><i class="f"></i></span>
+          <span>first seen #39</span>
+        </span>
+      </span>
+      <span class="cat__badges"><span class="pill f">3</span></span>
+    </div>
+  </div>
+
+  <div class="cat">
+    <div class="cat__row">
+      <span class="cat__ic">⚑</span>
+      <span>
+        <span class="cat__sig">Assertion failed: expected 'Sauce Labs Onesie' but was 'Sauce Labs Backpack'</span>
+        <span class="cat__meta">
+          <span class="mono">1 test · 8 launches</span>
+          <span class="trend"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i></span>
+          <span>persistent · likely app regression</span>
+        </span>
+      </span>
+      <span class="cat__badges"><span class="pill f">8</span></span>
+    </div>
+  </div>
+
+  <div class="cat">
+    <div class="cat__row">
+      <span class="cat__ic">⚑</span>
+      <span>
+        <span class="cat__sig">Element 'products.last_product' not found after 5 swipe attempts</span>
+        <span class="cat__meta">
+          <span class="mono">1 test · 3 launches</span>
+          <span class="trend"><i class="f"></i><i></i><i class="f"></i><i></i></span>
+          <span>intermittent · flaky?</span>
+        </span>
+      </span>
+      <span class="cat__badges"><span class="pill f">3</span></span>
+    </div>
+  </div>
+
+  <div class="sec-h">No problems — launch #42</div>
+  <div class="clean"><span class="st" style="width:15px;height:15px;border-radius:50%;background:var(--ok);display:grid;place-items:center;font-size:9px;color:#14171d;font-weight:700">✓</span><span class="nm">User can log in with valid credentials</span><span class="dur">18.4s</span></div>
+  <div class="clean"><span class="st" style="width:15px;height:15px;border-radius:50%;background:var(--ok);display:grid;place-items:center;font-size:9px;color:#14171d;font-weight:700">✓</span><span class="nm">User sees an error with wrong password</span><span class="dur">14.1s</span></div>
+  <div class="clean"><span class="st" style="width:15px;height:15px;border-radius:50%;background:var(--ok);display:grid;place-items:center;font-size:9px;color:#14171d;font-weight:700">✓</span><span class="nm">Catalog lists products after launch</span><span class="dur">9.8s</span></div>
+  <div class="clean"><span class="st" style="width:15px;height:15px;border-radius:50%;background:var(--ok);display:grid;place-items:center;font-size:9px;color:#14171d;font-weight:700">✓</span><span class="nm">Every menu entry opens its screen</span><span class="dur">26.2s</span></div>
+  <div class="clean"><span class="st" style="width:15px;height:15px;border-radius:50%;background:var(--ok);display:grid;place-items:center;font-size:9px;color:#14171d;font-weight:700">✓</span><span class="nm">User can add a product to the cart</span><span class="dur">21.3s</span></div>
+</section>
+
+<section class="detail">
+  <div class="crumb">problem · signature 7f3a · across launches #39–#42</div>
+  <h2>Element 'checkout.submit_order' not interactable <span class="badge FAILED">3 OCCURRENCES</span>
+      <span class="badge WATCH">ELEMENT SUSPECT</span></h2>
+
+  <div class="meta">
+    <div><b>Signature</b><span>7f3a…c1 (normalised message)</span></div>
+    <div><b>First seen</b><span>launch #39 · 2 days ago</span></div>
+    <div><b>Last seen</b><span>launch #42 · 2h ago</span></div>
+    <div><b>Tests affected</b><span>1 — User can complete checkout</span></div>
+    <div><b>Step</b><span>always s6 · TAP</span></div>
+    <div><b>Plan</b><span class="warn">unchanged — pl_c8d1 gen 2</span></div>
+  </div>
+
+  <h3>The common thread</h3>
+  <div class="suspect">
+    <div>
+      <div class="ref">checkout.submit_order</div>
+      <div class="note">BUTTON · “Places the order” · 3 locators, all exhausted in every occurrence.<br>
+        Locator health over 8 launches:</div>
+    </div>
+    <span class="healthbar"><i></i></span>
+    <a href="view.html">open checkout view →</a>
+  </div>
+
+  <h3>Occurrences</h3>
+  <div class="affected">
+    <div class="af"><span class="launch">#42</span><span class="step">s6</span>
+      <span>User can complete checkout — cache HIT, plan untouched</span><span class="dur">31.9s · 2h ago</span></div>
+    <div class="af"><span class="launch">#41</span><span class="step">s4</span>
+      <span>User can complete checkout — different step, same element family (card input)</span><span class="dur">28.2s · 19h ago</span></div>
+    <div class="af"><span class="launch">#39</span><span class="step">s6</span>
+      <span>User can complete checkout — triggered re-plan gen 1 → 2, still failing</span><span class="dur">33.1s · 2d ago</span></div>
+  </div>
+
+  <h3>Latest failure capture — launch #42</h3>
+  <div class="attgrid">
+    <div>
+      <div class="phone">
+        <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+        <div class="bar">My Demo App</div>
+        <div class="prod"><div class="img"></div></div>
+        <div class="prod"><div class="img" style="background:#c9cdd8"></div></div>
+      </div>
+      <div class="cap">screenshot · 8f2c…a1 · device, at failure</div>
+    </div>
+    <div class="attnote">
+      The plan and the element's meaning are unchanged across all three occurrences — the
+      dependency fingerprint never moved, so no re-plan was triggered. This is a <b>locator
+      problem, not a plan problem</b>: re-planning could not fix it, which is exactly the class
+      of failure the self-heal used to mislabel.<br><br>
+      <a href="#">page source · 3d91…bc · XML</a> — the device was on 'checkout.review',
+      not 'checkout.payment': the review button at s5 navigated nowhere.
+    </div>
+  </div>
+</section>
+</body>
+</html>

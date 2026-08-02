@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal C — Runs</title>
+<style>
+:root {
+  --ink: #12151c; --panel: #1a1f29; --panel-2: #212837; --line: #2c3441;
+  --text: #dde3ec; --muted: #7c8798; --signal: #ff7a3d; --signal-dim: rgba(255,122,61,.16);
+  --ok: #4fd1a5; --bad: #f2666b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--ink); color: var(--text);
+       display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+.side { border-right: 1px solid var(--line); overflow-y: auto; background: var(--panel); }
+.side__head { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+.side__head h1 { font-size: 14px; } .side__head h1 b { color: var(--signal); }
+.nav { display: flex; gap: 4px; margin-top: 12px; }
+.nav a { flex: 1; text-align: center; text-decoration: none; color: var(--muted); font-size: 12px;
+         padding: 6px 0; border: 1px solid var(--line); border-radius: 6px; }
+.nav a.active { color: var(--signal); border-color: var(--signal); background: var(--signal-dim); }
+.launch-h { padding: 14px 16px 5px; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+            color: var(--muted); font-family: var(--mono); }
+.lr { display: block; padding: 8px 16px; text-decoration: none; color: inherit; font-size: 12.5px; }
+.lr:hover { background: var(--panel-2); }
+.lr.sel { background: var(--signal-dim); box-shadow: inset 2px 0 0 var(--signal); }
+.lr b { font-family: var(--mono); font-size: 12px; }
+.lr .sub { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+.lr .p { color: var(--ok); } .lr .f { color: var(--bad); }
+
+.main { overflow-y: auto; padding: 26px 34px 60px; }
+.head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+.head h2 { font-size: 18px; font-weight: 600; }
+.head span { color: var(--muted); font-size: 12px; }
+
+.run { display: grid; grid-template-columns: 74px 1fr auto; gap: 16px; align-items: center;
+       border: 1px solid var(--line); border-bottom: 0; background: var(--panel); padding: 13px 18px;
+       text-decoration: none; color: inherit; }
+.run:first-of-type { border-radius: 10px 10px 0 0; }
+.run.last { border-bottom: 1px solid var(--line); border-radius: 0 0 10px 10px; }
+.run:hover { background: var(--panel-2); }
+.badge { font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 3px 0; border-radius: 4px; text-align: center; }
+.badge.PASSED { background: rgba(79,209,165,.14); color: var(--ok); }
+.badge.FAILED { background: rgba(242,102,107,.14); color: var(--bad); }
+.run .key { font-size: 13.5px; }
+.run .key .suite { display: block; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.run .note { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 3px; }
+.run .right { text-align: right; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+/* mini filmstrip: one tick per step */
+.strip { display: flex; gap: 3px; margin-top: 7px; }
+.tick { width: 22px; height: 7px; border-radius: 3px; background: var(--ok); opacity: .75; }
+.tick.f { background: var(--bad); opacity: 1; box-shadow: 0 0 6px rgba(242,102,107,.5); }
+.tick.cap { outline: 1px dashed var(--bad); outline-offset: 1px; }
+</style>
+</head>
+<body>
+
+<aside class="side">
+  <div class="side__head">
+    <h1>agentic<b>/</b>reports</h1>
+    <div class="nav">
+      <a href="index.html">Reports</a><a href="views.html">Views</a><a href="runs.html" class="active">Runs</a>
+    </div>
+  </div>
+  <div class="launch-h">Launches</div>
+  <a class="lr sel" href="runs.html"><b>e2eTest #42</b> <span class="p">●5</span> <span class="f">●3</span><br><span class="sub">today 14:02 · My Demo App 1.0</span></a>
+  <a class="lr" href="runs.html"><b>e2eTest #41</b> <span class="p">●4</span> <span class="f">●4</span><br><span class="sub">yesterday 18:44 · My Demo App 1.0</span></a>
+  <a class="lr" href="runs.html"><b>e2eTest #40</b> <span class="p">●7</span> <span class="f">●1</span><br><span class="sub">yesterday 09:12 · My Demo App 1.0</span></a>
+  <a class="lr" href="runs.html"><b>e2eTest #39</b> <span class="p">●6</span> <span class="f">●2</span><br><span class="sub">2 days ago · My Demo App 0.9</span></a>
+</aside>
+
+<main class="main">
+  <div class="head"><h2>Runs — e2eTest #42</h2><span>history · written by the test library · one tick per step, outlined = failure capture attached</span></div>
+
+  <a class="run" href="index.html">
+    <span class="badge PASSED">PASSED</span>
+    <span><span class="key">User can log in with valid credentials<span class="suite">tests/login.test.md</span></span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i></span></span>
+    <span class="right">18.4s<br>2h ago</span>
+  </a>
+  <a class="run" href="index.html">
+    <span class="badge PASSED">PASSED</span>
+    <span><span class="key">User sees an error with wrong password<span class="suite">tests/login.test.md</span></span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i></span></span>
+    <span class="right">14.1s<br>2h ago</span>
+  </a>
+  <a class="run" href="index.html">
+    <span class="badge PASSED">PASSED</span>
+    <span><span class="key">Catalog lists products after launch<span class="suite">tests/catalog.test.md</span></span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i></span></span>
+    <span class="right">9.8s<br>2h ago</span>
+  </a>
+  <a class="run" href="index.html">
+    <span class="badge FAILED">FAILED</span>
+    <span><span class="key">User can filter by category<span class="suite">tests/catalog.test.md</span></span>
+      <span class="note">failed at s4 · 4 of 6 steps attempted</span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick f"></i></span></span>
+    <span class="right">22.7s<br>2h ago</span>
+  </a>
+  <a class="run" href="index.html">
+    <span class="badge PASSED">PASSED</span>
+    <span><span class="key">Every menu entry opens its screen<span class="suite">tests/navigation.test.md</span></span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i></span></span>
+    <span class="right">26.2s<br>2h ago</span>
+  </a>
+  <a class="run" href="index.html">
+    <span class="badge PASSED">PASSED</span>
+    <span><span class="key">User can add a product to the cart<span class="suite">tests/checkout.test.md</span></span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i><i class="tick"></i></span></span>
+    <span class="right">21.3s<br>2h ago</span>
+  </a>
+  <a class="run" href="index.html">
+    <span class="badge FAILED">FAILED</span>
+    <span><span class="key">User can complete checkout<span class="suite">tests/checkout.test.md</span></span>
+      <span class="note">failed at s6 · 6 of 7 steps attempted · capture attached</span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick f cap"></i></span></span>
+    <span class="right">31.9s<br>2h ago</span>
+  </a>
+  <a class="run last" href="index.html">
+    <span class="badge FAILED">FAILED</span>
+    <span><span class="key">Catalog shows the wrong product title<span class="suite">tests/failure-capture-demo.test.md</span></span>
+      <span class="note">failed at s6 · capture attached</span>
+      <span class="strip"><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick"></i><i class="tick f cap"></i></span></span>
+    <span class="right">15.6s<br>2h ago</span>
+  </a>
+</main>
+</body>
+</html>

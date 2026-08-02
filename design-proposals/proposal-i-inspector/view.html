@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal I — Inspector · view detail</title>
+<link rel="stylesheet" href="inspector.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+
+<div class="shell">
+  <aside class="side">
+    <a href="index.html" class="side__mark mono">element<span>/</span>repository</a>
+    <nav class="side__nav">
+      <a class="side__link mono side__link--on" href="index.html">views</a>
+      <a class="side__link mono" href="tools.html">tools</a>
+      <a class="side__link mono" href="runs.html">runs</a>
+    </nav>
+  </aside>
+
+  <div class="shell__main">
+    <header class="rail">
+      <a class="back" href="index.html">← views</a>
+      <span class="rail__spacer"></span>
+      <span class="count">crawler</span>
+      <button class="btn btn--danger-soft">delete view</button>
+    </header>
+
+    <main class="detail">
+      <div class="detail__canvas">
+        <div class="canvas">
+          <div class="canvas__stage">
+            <div class="ph">
+              <div class="ph__stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+              <div class="ph__bar">My Demo App</div>
+              <!-- Same coordinates as the boxes below, so the two line up by construction. -->
+              <div class="ph__body ph__body--abs">
+                <div class="m-logo"  style="left:26%;top:15.5%;width:48%;height:4.2%">My Demo App</div>
+                <div class="m-field m-field--filled" style="left:5.5%;top:22.4%;width:89%;height:4%">bob@example.com</div>
+                <div class="m-field" style="left:5.5%;top:27.6%;width:89%;height:4%">••••••</div>
+                <div class="m-btn"   style="left:5.5%;top:32.8%;width:89%;height:4.2%">Login</div>
+                <div class="m-err"   style="left:5.5%;top:38.4%;width:89%;height:2.8%">Provided credentials do not match any user.</div>
+              </div>
+            </div>
+
+            <!-- Boxes are positioned as percentages of the image's natural size, exactly as
+                 ScreenshotCanvas does it, and ordered largest-first so a nested element is
+                 always painted above its ancestors. -->
+            <button class="box" data-el="logo"     style="left:26%;top:15.5%;width:48%;height:4.2%;z-index:1"><span class="box__readout">logo · 281,372 518×101</span></button>
+            <button class="box" data-el="username" style="left:5.5%;top:22.4%;width:89%;height:4%;z-index:2"><span class="box__readout">username_input · 59,538 962×96</span></button>
+            <button class="box" data-el="password" style="left:5.5%;top:27.6%;width:89%;height:4%;z-index:3"><span class="box__readout">password_input · 59,662 962×96</span></button>
+            <button class="box" data-el="login"    style="left:5.5%;top:32.8%;width:89%;height:4.2%;z-index:4"><span class="box__readout">login_button · 59,787 962×101</span></button>
+            <button class="box" data-el="error"    style="left:5.5%;top:38.4%;width:89%;height:2.8%;z-index:5"><span class="box__readout">error_text · 59,922 962×67</span></button>
+            <!-- Ignored: drawn only while its row is hovered, and dashed to read as excluded. -->
+            <button class="box box--ignored" data-el="label" hidden style="left:44%;top:33.4%;width:12%;height:2.6%;z-index:6"><span class="box__readout">element_6 · 475,802 130×62</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="detail__side">
+        <div class="field">
+          <span class="eyebrow field__label">Slug</span>
+          <div class="inline"><input class="inline__input" value="login" aria-label="View slug"></div>
+        </div>
+
+        <div class="field">
+          <span class="eyebrow field__label">Description</span>
+          <div class="inline"><input class="inline__input" value="Login form with username and password fields and a submit button." aria-label="View description"></div>
+        </div>
+
+        <div class="digest">
+          <div class="digest__item"><span class="eyebrow">Fingerprint</span><span class="digest__value">9f2ce77a4b10</span></div>
+          <div class="digest__item"><span class="eyebrow">Status</span><span class="digest__value">active</span></div>
+          <div class="digest__item"><span class="eyebrow">Page source</span><a class="digest__value" href="#">open xml</a></div>
+        </div>
+
+        <section class="elements">
+          <div class="elements__head">
+            <h2 class="eyebrow">Elements</h2>
+            <span class="count">5</span>
+          </div>
+
+          <div class="element elrow" data-el="logo">
+            <div class="element__head">
+              <span class="element__kind">IMAGE</span>
+              <button class="btn btn--quiet element__action">ignore</button>
+            </div>
+            <div class="element__field"><span class="element__label">slug</span>
+              <div class="inline"><input class="inline__input" value="logo"></div></div>
+            <div class="element__field"><span class="element__label">description</span>
+              <div class="inline"><input class="inline__input" value="App logo above the form"></div></div>
+            <div class="element__field element__field--top"><span class="element__label">locators</span>
+              <ul class="locators">
+                <li class="locator"><span class="locator__priority">1</span><span class="locator__strategy">resource-id</span><span class="locator__value">com.saucelabs.mydemoapp.android:id/logoIV</span><span class="locator__health">41/41</span></li>
+              </ul></div>
+          </div>
+
+          <div class="element elrow" data-el="username">
+            <div class="element__head">
+              <span class="element__kind">INPUT</span>
+              <button class="btn btn--quiet element__action">ignore</button>
+            </div>
+            <div class="element__field"><span class="element__label">slug</span>
+              <div class="inline"><input class="inline__input" value="username_input"></div></div>
+            <div class="element__field"><span class="element__label">description</span>
+              <div class="inline"><input class="inline__input" value="Username / email field"></div></div>
+            <div class="element__field element__field--top"><span class="element__label">locators</span>
+              <ul class="locators">
+                <li class="locator"><span class="locator__priority">1</span><span class="locator__strategy">resource-id</span><span class="locator__value">com.saucelabs.mydemoapp.android:id/userNameET</span><span class="locator__health">38/38</span></li>
+                <li class="locator"><span class="locator__priority">99</span><span class="locator__strategy">xpath</span><span class="locator__value">//android.widget.EditText[1]</span></li>
+              </ul></div>
+          </div>
+
+          <div class="element elrow" data-el="password">
+            <div class="element__head">
+              <span class="element__kind">INPUT</span>
+              <button class="btn btn--quiet element__action">ignore</button>
+            </div>
+            <div class="element__field"><span class="element__label">slug</span>
+              <div class="inline"><input class="inline__input" value="password_input"></div></div>
+            <div class="element__field"><span class="element__label">description</span>
+              <div class="inline"><input class="inline__input" value="Password field"></div></div>
+            <div class="element__field element__field--top"><span class="element__label">locators</span>
+              <ul class="locators">
+                <li class="locator"><span class="locator__priority">1</span><span class="locator__strategy">resource-id</span><span class="locator__value">com.saucelabs.mydemoapp.android:id/passwordET</span><span class="locator__health">38/38</span></li>
+              </ul></div>
+          </div>
+
+          <div class="element elrow" data-el="login">
+            <div class="element__head">
+              <span class="element__kind">BUTTON</span>
+              <button class="btn btn--quiet element__action">ignore</button>
+            </div>
+            <div class="element__field"><span class="element__label">slug</span>
+              <div class="inline"><input class="inline__input" value="login_button"></div></div>
+            <div class="element__field"><span class="element__label">description</span>
+              <div class="inline"><input class="inline__input" value="Submits the login form"></div></div>
+            <div class="element__field element__field--top"><span class="element__label">locators</span>
+              <ul class="locators">
+                <li class="locator"><span class="locator__priority">1</span><span class="locator__strategy">accessibility-id</span><span class="locator__value">Login</span><span class="locator__health">36/38</span></li>
+                <li class="locator"><span class="locator__priority">2</span><span class="locator__strategy">resource-id</span><span class="locator__value">com.saucelabs.mydemoapp.android:id/loginBtn</span><span class="locator__health">2/2</span></li>
+              </ul></div>
+          </div>
+
+          <div class="element elrow" data-el="error">
+            <div class="element__head">
+              <span class="element__kind">TEXT</span>
+              <button class="btn btn--quiet element__action">ignore</button>
+            </div>
+            <div class="element__field"><span class="element__label">slug</span>
+              <div class="inline"><input class="inline__input" value="error_text"></div></div>
+            <div class="element__field"><span class="element__label">description</span>
+              <div class="inline"><input class="inline__input" value="Credentials error message, shown on failed login"></div></div>
+            <div class="element__field element__field--top"><span class="element__label">locators</span>
+              <ul class="locators">
+                <li class="locator"><span class="locator__priority">1</span><span class="locator__strategy">resource-id</span><span class="locator__value">com.saucelabs.mydemoapp.android:id/errorTV</span><span class="locator__health">12/12</span></li>
+              </ul></div>
+          </div>
+        </section>
+
+        <section class="elements elements--ignored">
+          <button class="elements__head elements__toggle" aria-expanded="true">
+            <span class="elements__caret">▾</span>
+            <h2 class="eyebrow">Ignored</h2>
+            <span class="count">1</span>
+          </button>
+
+          <p class="hint elements__note">
+            Hidden from the canvas and from planner grounding. Still stored, and restorable at any time.
+          </p>
+
+          <div class="element element--ignored elrow" data-el="label">
+            <div class="element__head">
+              <span class="element__kind">TEXT</span>
+              <button class="btn btn--quiet element__action">restore</button>
+            </div>
+            <div class="element__field"><span class="element__label">slug</span>
+              <div class="inline"><input class="inline__input" value="element_6"></div></div>
+            <div class="element__field"><span class="element__label">description</span>
+              <div class="inline"><input class="inline__input" value="&quot;Login&quot; label inside the button — the button already carries it"></div></div>
+            <div class="element__field element__field--top"><span class="element__label">locators</span>
+              <ul class="locators">
+                <li class="locator"><span class="locator__priority">99</span><span class="locator__strategy">xpath</span><span class="locator__value">//android.widget.Button/android.widget.TextView</span></li>
+              </ul></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+// The one piece of cross-component state the real page has: which element is under
+// inspection. Hovering either side lights up the other; clicking either side reveals
+// and flashes the counterpart. An ignored element's box exists only while hovered.
+const boxes = [...document.querySelectorAll(".box")];
+const rows  = [...document.querySelectorAll(".element")];
+const byEl  = (list, el) => list.find(n => n.dataset.el === el);
+
+function setActive(el, on) {
+  const box = byEl(boxes, el), row = byEl(rows, el);
+  if (box) {
+    box.classList.toggle("box--active", on);
+    if (box.classList.contains("box--ignored")) box.hidden = !on;
+  }
+  if (row) row.classList.toggle("element--active", on);
+}
+
+function flash(node) {
+  if (!node) return;
+  node.scrollIntoView({ behavior: "smooth", block: "center" });
+  node.classList.remove("element--flash");
+  void node.offsetWidth;
+  node.classList.add("element--flash");
+}
+
+for (const node of [...boxes, ...rows]) {
+  const el = node.dataset.el;
+  node.addEventListener("mouseenter", () => setActive(el, true));
+  node.addEventListener("mouseleave", () => setActive(el, false));
+}
+for (const box of boxes) box.addEventListener("click", () => flash(byEl(rows, box.dataset.el)));
+for (const row of rows) {
+  row.addEventListener("click", e => {
+    if (e.target.closest("button, input, textarea, a")) return;
+    byEl(boxes, row.dataset.el)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+}
+</script>
+</body>
+</html>

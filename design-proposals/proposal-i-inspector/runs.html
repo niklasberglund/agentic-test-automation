@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal I — Inspector · runs</title>
+<link rel="stylesheet" href="inspector.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+
+<div class="shell">
+  <aside class="side">
+    <a href="index.html" class="side__mark mono">element<span>/</span>repository</a>
+    <nav class="side__nav">
+      <a class="side__link mono" href="index.html">views</a>
+      <a class="side__link mono" href="tools.html">tools</a>
+      <a class="side__link mono side__link--on" href="runs.html">runs</a>
+    </nav>
+  </aside>
+
+  <div class="shell__main">
+    <header class="rail"></header>
+
+    <main class="page">
+      <div class="page__head">
+        <h1 class="eyebrow">Runs</h1>
+        <span class="count">12</span>
+      </div>
+
+      <!-- A flat history, newest first. There is no launch entity, so there is no grouping:
+           every run stands on its own, which is exactly what the backend reports today. -->
+      <ol class="runs">
+        <li><a href="run.html" class="run">
+          <span class="badge badge--bad mono">failed</span>
+          <span class="run__test">catalog-shows-the-wrong-product-title</span>
+          <span class="run__note mono">failed at s6</span>
+          <span class="run__steps count">7 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--bad mono">failed</span>
+          <span class="run__test">user-can-complete-checkout</span>
+          <span class="run__note mono">failed at s6</span>
+          <span class="run__steps count">7 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--ok mono">passed</span>
+          <span class="run__test">user-can-add-a-product-to-the-cart</span>
+          <span class="run__note mono">clean</span>
+          <span class="run__steps count">3 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--ok mono">passed</span>
+          <span class="run__test">every-menu-entry-opens-its-screen</span>
+          <span class="run__note mono">clean</span>
+          <span class="run__steps count">9 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--bad mono">failed</span>
+          <span class="run__test">user-can-filter-by-category</span>
+          <span class="run__note mono">failed at s4</span>
+          <span class="run__steps count">6 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--ok mono">passed</span>
+          <span class="run__test">catalog-lists-products-after-launch</span>
+          <span class="run__note mono">clean</span>
+          <span class="run__steps count">2 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--ok mono">passed</span>
+          <span class="run__test">user-sees-an-error-with-wrong-password</span>
+          <span class="run__note mono">clean</span>
+          <span class="run__steps count">6 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--ok mono">passed</span>
+          <span class="run__test">user-can-log-in-with-valid-credentials</span>
+          <span class="run__note mono">clean</span>
+          <span class="run__steps count">6 steps</span>
+          <time class="run__when count">2 hours ago</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--bad mono">failed</span>
+          <span class="run__test">user-can-log-in-with-valid-credentials</span>
+          <span class="run__note mono">failed at s5</span>
+          <span class="run__steps count">6 steps</span>
+          <time class="run__when count">yesterday</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--bad mono">failed</span>
+          <span class="run__test">user-can-complete-checkout</span>
+          <span class="run__note mono">failed at s4</span>
+          <span class="run__steps count">7 steps</span>
+          <time class="run__when count">yesterday</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--ok mono">passed</span>
+          <span class="run__test">catalog-lists-products-after-launch</span>
+          <span class="run__note mono">clean</span>
+          <span class="run__steps count">2 steps</span>
+          <time class="run__when count">yesterday</time>
+        </a></li>
+        <li><a href="run.html" class="run">
+          <span class="badge badge--bad mono">failed</span>
+          <span class="run__test">catalog-shows-the-wrong-product-title</span>
+          <span class="run__note mono">failed at s6</span>
+          <span class="run__steps count">7 steps</span>
+          <time class="run__when count">yesterday</time>
+        </a></li>
+      </ol>
+    </main>
+  </div>
+</div>
+
+</body>
+</html>

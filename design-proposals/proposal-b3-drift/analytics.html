@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B3 — Analytics</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --warn: #c98a12; --accent: #4a5fd9;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; position: sticky; top: 0; z-index: 5; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px; }
+.head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.head h1 { font-size: 20px; }
+.head .sub-h { color: var(--muted); font-size: 12.5px; }
+.head select { margin-left: auto; border: 1px solid var(--line); background: var(--card);
+               border-radius: 8px; padding: 7px 12px; font: inherit; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 12px 0 14px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 13px 16px; }
+.kpi b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+         color: var(--muted); font-weight: 600; margin-bottom: 5px; }
+.kpi .v { font-size: 20px; font-weight: 700; }
+.kpi .sub { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.kpi .up { color: var(--ok); } .kpi .down { color: var(--bad); }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.grid.wide { grid-template-columns: 1.6fr 1fr; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+.card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 5px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+     letter-spacing: .05em; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 12px; border-bottom: 1px solid #eef1f5; }
+tr:last-child td { border-bottom: 0; }
+.mono { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.ref { font-family: var(--mono); font-size: 12px; }
+.ref b { font-weight: 600; }
+.healthbar { width: 110px; height: 6px; border-radius: 3px; background: #eef1f5; overflow: hidden;
+             display: inline-block; vertical-align: middle; }
+.healthbar i { display: block; height: 100%; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="dashboard.html">Dashboard</a><a href="index.html">Drift</a><a href="tests.html">Test cases</a><a href="analytics.html" class="active">Analytics</a>
+    <a href="views.html">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <div class="head">
+    <h1>Analytics</h1>
+    <span class="sub-h">drift, not results — what the repository cost the plans, and vice versa</span>
+    <select><option>last 30 launches</option><option>last 14 launches</option><option>last 90 days</option></select>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><b>Plan cache hit rate</b><div class="v">91.4%</div><div class="sub">26 re-plans, all dependency-driven</div></div>
+    <div class="kpi"><b>Locator fallback rate</b><div class="v">4.1%</div><div class="sub"><span class="down">▲ 1.8</span> of step resolutions · rising</div></div>
+    <div class="kpi"><b>Token spend</b><div class="v">184k</div><div class="sub">62k fresh · 118k re-planning · 4k naming</div></div>
+    <div class="kpi"><b>Element churn</b><div class="v">+14 / −9</div><div class="sub">added / ignored over the window</div></div>
+  </div>
+
+  <div class="grid wide">
+    <div class="card">
+      <h3>Plans generated per launch — 30 launches, stacked</h3>
+      <svg viewBox="0 0 640 160" width="100%" height="160" id="replans"></svg>
+      <div class="legend"><span><i style="background:#c7cdea"></i>fresh plans (cache miss)</span><span><i style="background:var(--accent)"></i>re-plans (dependencies moved)</span>
+        <span>app 0.9 → 1.0 cutover at launch #18</span></div>
+    </div>
+    <div class="card">
+      <h3>Token spend split — per launch</h3>
+      <svg viewBox="0 0 320 160" width="100%" height="160" id="tokens"></svg>
+      <div class="legend"><span><i style="background:#c7cdea"></i>fresh planning</span><span><i style="background:var(--accent)"></i>re-planning</span></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Locator fallback rate — % of step resolutions per launch</h3>
+      <svg viewBox="0 0 460 170" width="100%" height="170" id="fallback"></svg>
+      <div class="legend"><span><i style="background:var(--warn)"></i>fallback used</span><span>rising since #36 — catalog.filter_button and checkout.submit_order decaying</span></div>
+    </div>
+    <div class="card">
+      <h3>Element churn — added vs ignored per week</h3>
+      <svg viewBox="0 0 460 170" width="100%" height="170" id="churn"></svg>
+      <div class="legend"><span><i style="background:var(--ok)"></i>added by re-capture</span><span><i style="background:#9aa5b8"></i>ignored via UI</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Most drifted elements — the ones moving the plans and the runs</h3>
+    <table>
+      <thead><tr><th>Element</th><th>View</th><th>Locator health</th><th>Re-plans caused</th><th>Fallbacks</th><th>Last seen</th></tr></thead>
+      <tbody>
+        <tr><td class="ref"><b>checkout.submit_order</b></td><td class="mono"><a href="view.html">checkout</a></td>
+          <td><span class="healthbar"><i style="width:57%;background:linear-gradient(90deg,var(--ok) 57%,var(--bad) 57%)"></i></span> <span class="mono">12/9</span></td>
+          <td class="mono">1 · gen 1 → 2 at #39</td><td class="mono">9 · exhausted #42</td><td class="mono">#42 · 2h ago</td></tr>
+        <tr><td class="ref"><b>catalog.filter_button</b></td><td class="mono"><a href="view.html">catalog</a></td>
+          <td><span class="healthbar"><i style="width:79%;background:linear-gradient(90deg,var(--ok) 79%,var(--bad) 79%)"></i></span> <span class="mono">15/4</span></td>
+          <td class="mono">0</td><td class="mono">4 · streak 3</td><td class="mono">#42 · 2h ago</td></tr>
+        <tr><td class="ref"><b>products.last_product</b></td><td class="mono"><a href="view.html">products</a></td>
+          <td><span class="healthbar"><i style="width:72%;background:linear-gradient(90deg,var(--ok) 72%,var(--bad) 72%)"></i></span> <span class="mono">18/5</span></td>
+          <td class="mono">1 · gen 3 → 4 at #31</td><td class="mono">5</td><td class="mono">#38 · 3d ago</td></tr>
+        <tr><td class="ref"><b>checkout.card_input</b></td><td class="mono"><a href="view.html">checkout</a></td>
+          <td><span class="healthbar"><i style="width:86%;background:linear-gradient(90deg,var(--ok) 86%,var(--bad) 86%)"></i></span> <span class="mono">19/3</span></td>
+          <td class="mono">0</td><td class="mono">3</td><td class="mono">#42 · 2h ago</td></tr>
+        <tr><td class="ref"><b>login.error_text</b></td><td class="mono"><a href="view.html">login</a></td>
+          <td><span class="healthbar"><i style="width:96%;background:linear-gradient(90deg,var(--ok) 96%,var(--bad) 96%)"></i></span> <span class="mono">54/2</span></td>
+          <td class="mono">1 · gen 2 → 3 at #24</td><td class="mono">2</td><td class="mono">#41 · 19h ago</td></tr>
+      </tbody>
+    </table>
+    <p class="mono" style="margin-top:10px;font-size:11.5px">A re-capture with fresh locators is the fix for the top two —
+      the plans that reference them never needed to change. <a href="views.html">open repository →</a></p>
+  </div>
+</div>
+
+<script>
+// plans generated per launch: [fresh, re-plans]
+const P = [[1,0],[0,0],[0,1],[1,0],[0,0],[0,2],[1,1],[0,0],[2,0],[0,1],[0,0],[1,1],[0,2],[1,0],[0,1],[0,0],[2,1],[0,0],[3,2],[0,1],[1,0],[0,0],[1,1],[0,2],[2,0],[0,1],[1,1],[0,0],[1,2],[1,1]];
+const bw = 640 / P.length;
+document.getElementById("replans").innerHTML = P.map((d, i) => {
+  const hf = d[0] / 3 * 130, hr = d[1] / 3 * 130;
+  return `<rect x="${i * bw + 3}" y="${140 - hf}" width="${bw - 6}" height="${hf}" rx="2" fill="#c7cdea"/>
+          <rect x="${i * bw + 3}" y="${140 - hf - hr}" width="${bw - 6}" height="${hr}" rx="2" fill="var(--accent)"/>`;
+}).join("") + `<line x1="0" y1="140" x2="640" y2="140" stroke="var(--line)"/>
+  <line x1="${17 * bw}" y1="0" x2="${17 * bw}" y2="140" stroke="var(--warn)" stroke-dasharray="4 3"/>
+  <text x="${17 * bw + 5}" y="12" font-size="10" fill="var(--warn)" font-family="ui-monospace,monospace">app 1.0</text>`;
+
+// tokens per launch (k): [fresh, re-planning]
+const T = [[6,0],[0,0],[0,5],[4,0],[0,0],[0,12],[6,6],[0,0],[12,0],[0,4],[0,0],[4,6],[0,10],[5,0],[0,4],[0,0],[12,6],[0,0],[15,10],[0,4],[5,0],[0,0],[4,5],[0,9],[10,0],[0,4],[6,5],[0,0],[6,10],[6,5]];
+const tw = 320 / T.length;
+document.getElementById("tokens").innerHTML = T.map((d, i) => {
+  const hf = d[0] / 16 * 120, hr = d[1] / 16 * 120;
+  return `<rect x="${i * tw + 1}" y="${140 - hf}" width="${tw - 2}" height="${hf}" fill="#c7cdea"/>
+          <rect x="${i * tw + 1}" y="${140 - hf - hr}" width="${tw - 2}" height="${hr}" fill="var(--accent)"/>`;
+}).join("") + `<line x1="0" y1="140" x2="320" y2="140" stroke="var(--line)"/>`;
+
+// fallback rate per launch (%)
+const F = [1,2,1,0,2,3,1,1,2,1,0,2,3,1,2,1,2,0,4,2,1,2,2,3,4,2,3,5,4,6];
+const fw = 460 / F.length;
+document.getElementById("fallback").innerHTML = F.map((v, i) => {
+  const h = v / 7 * 130;
+  return `<rect x="${i * fw + 2}" y="${148 - h}" width="${fw - 4}" height="${h}" rx="2" fill="var(--warn)"/>`;
+}).join("") + `<line x1="0" y1="148" x2="460" y2="148" stroke="var(--line)"/>`;
+
+// element churn per week: [added, ignored]
+const C = [[3,1],[2,2],[6,3],[3,3]];
+const cw = 460 / C.length;
+document.getElementById("churn").innerHTML = C.map((d, i) => {
+  const ha = d[0] / 7 * 130, hi = d[1] / 7 * 130;
+  return `<rect x="${i * cw + cw/2 - 26}" y="${148 - ha}" width="22" height="${ha}" rx="2" fill="var(--ok)"/>
+          <rect x="${i * cw + cw/2 + 4}" y="${148 - hi}" width="22" height="${hi}" rx="2" fill="#9aa5b8"/>`;
+}).join("") + `<line x1="0" y1="148" x2="460" y2="148" stroke="var(--line)"/>`;
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import { useTools } from "../api/tools";
 import type { ToolCatalogEntry } from "../api/types";
-import { Rail } from "../components/Rail";
+import { RepositorySubnav } from "../components/RepositorySubnav";
 import { useAppVersionSelection, VersionPicker } from "../components/VersionPicker";
 
 /** A tool nobody has re-registered in a fortnight is probably gone from the suite. */
@@ -26,36 +26,39 @@ export function ToolsPage() {
   const tools = useTools(versionId);
 
   return (
-    <>
-      <Rail>
+    <main className="page">
+      <div className="page__head">
+        <h1>Repository</h1>
         <VersionPicker selection={selection} />
-      </Rail>
+        <RepositorySubnav />
+      </div>
 
-      <main className="page">
-        <div className="page__head">
-          <h1 className="eyebrow">Tools</h1>
-          <span className="count">{tools.data?.length ?? 0}</span>
-        </div>
+      <div className="page__head page__head--tight">
+        <h2 className="eyebrow">Domain tools</h2>
+        <span className="count">{tools.data?.length ?? 0}</span>
+        <span className="meta">what a plan can call besides the app's own UI</span>
+      </div>
 
-        {tools.isLoading && <p className="status">Loading tools…</p>}
-        {tools.isError && <p className="status status--error">Couldn't load tools for this version.</p>}
+      {tools.isLoading && <p className="status">Loading tools…</p>}
+      {tools.isError && (
+        <p className="status status--error">Couldn't load tools for this version.</p>
+      )}
 
-        {tools.data?.length === 0 && (
-          <p className="hint">
-            No tools registered for this version. A tool is a class in your test suite
-            implementing <span className="mono">AgenticTool</span>, listed in{" "}
-            <span className="mono">META-INF/services/com.agentictest.test.tools.AgenticTool</span>.
-            It appears here the first time the suite runs and resolves a plan.
-          </p>
-        )}
+      {tools.data?.length === 0 && (
+        <p className="hint">
+          No tools registered for this version. A tool is a class in your test suite
+          implementing <span className="mono">AgenticTool</span>, listed in{" "}
+          <span className="mono">META-INF/services/com.agentictest.test.tools.AgenticTool</span>.
+          It appears here the first time the suite runs and resolves a plan.
+        </p>
+      )}
 
-        <ul className="tools">
-          {(tools.data ?? []).map((tool) => (
-            <ToolCard key={tool.ref} tool={tool} />
-          ))}
-        </ul>
-      </main>
-    </>
+      <ul className="tools">
+        {(tools.data ?? []).map((tool) => (
+          <ToolCard key={tool.ref} tool={tool} />
+        ))}
+      </ul>
+    </main>
   );
 }
 

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal I — Inspector · tools</title>
+<link rel="stylesheet" href="inspector.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+
+<div class="shell">
+  <aside class="side">
+    <a href="index.html" class="side__mark mono">element<span>/</span>repository</a>
+    <nav class="side__nav">
+      <a class="side__link mono" href="index.html">views</a>
+      <a class="side__link mono side__link--on" href="tools.html">tools</a>
+      <a class="side__link mono" href="runs.html">runs</a>
+    </nav>
+  </aside>
+
+  <div class="shell__main">
+    <header class="rail">
+      <select class="picker" aria-label="App"><option>My Demo App</option></select>
+      <select class="picker" aria-label="App version"><option>1.0</option><option>0.9</option></select>
+    </header>
+
+    <main class="page">
+      <div class="page__head">
+        <h1 class="eyebrow">Tools</h1>
+        <span class="count">3</span>
+      </div>
+
+      <!-- A mirror of the suite's classpath, not a registry: read-only, rows are never
+           deleted, and a tool nobody has re-registered in a fortnight is dimmed rather
+           than removed — plans that call it are still stored. -->
+      <ul class="tools">
+        <li class="tool">
+          <div class="tool__head">
+            <span class="tool__ref mono">device.battery_level</span>
+            <span class="tool__seen count">seen today</span>
+          </div>
+          <p class="tool__desc">read the device's current battery percentage</p>
+          <p class="tool__callers">
+            <span class="eyebrow">Called by</span>
+            <span class="tool__caller mono">device-reports-its-battery-level</span>
+          </p>
+        </li>
+
+        <li class="tool">
+          <div class="tool__head">
+            <span class="tool__ref mono">device.deep_link</span>
+            <span class="tool__seen count">seen today</span>
+          </div>
+          <p class="tool__desc">open a deep link on the device, as an incoming intent</p>
+          <dl class="tool__params">
+            <div class="tool__param">
+              <dt class="mono">url</dt>
+              <dd>the URI to open<span class="tool__example mono"> e.g. “mydemoapp://cart”</span></dd>
+            </div>
+            <div class="tool__param">
+              <dt class="mono">package<span class="tool__optional"> optional</span></dt>
+              <dd>restrict the intent to one package</dd>
+            </div>
+          </dl>
+          <p class="tool__callers">
+            <span class="eyebrow">Called by</span>
+            <span class="tool__caller mono">user-can-complete-checkout</span>
+            <span class="tool__caller mono">deep-link-opens-the-cart</span>
+          </p>
+        </li>
+
+        <li class="tool tool--stale">
+          <div class="tool__head">
+            <span class="tool__ref mono">mower.dock</span>
+            <span class="tool__seen count">seen 23 days ago</span>
+          </div>
+          <p class="tool__desc">send the mower back to its charging station</p>
+          <dl class="tool__params">
+            <div class="tool__param">
+              <dt class="mono">timeout_s<span class="tool__optional"> optional</span></dt>
+              <dd>seconds to wait for the dock to report contact</dd>
+            </div>
+          </dl>
+          <p class="tool__callers">
+            <span class="tool__none">no plan calls this yet</span>
+          </p>
+          <p class="tool__warn">
+            Not registered by a recent run. If it was deleted from the suite, plans that call it
+            will fail on their next run — and re-plan, since a missing tool counts as drift.
+          </p>
+        </li>
+      </ul>
+    </main>
+  </div>
+</div>
+
+</body>
+</html>

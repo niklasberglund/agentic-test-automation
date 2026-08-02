@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal H — View detail</title>
+<style>
+:root {
+  --bg: #171a21; --panel: #1e222b; --panel-2: #232834; --line: #2c3341;
+  --text: #dde3ec; --muted: #7c8798; --ok: #43c580; --bad: #f05555;
+  --accent: #6c7bf5; --signal: #ff7a3d; --signal-dim: rgba(255,122,61,.16);
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text);
+       display: grid; grid-template-columns: 64px 1fr; height: 100vh; }
+.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex;
+        flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; }
+.rail .logo { width: 34px; height: 34px; border-radius: 50%; margin-bottom: 14px;
+  background: conic-gradient(#f05555, #f5c542, #43c580, #6c7bf5, #a06cf5, #f05555); }
+.rail a { width: 44px; padding: 8px 0 6px; border-radius: 8px; text-align: center;
+          color: var(--muted); text-decoration: none; font-size: 9.5px; }
+.rail a .ic { font-size: 17px; display: block; }
+.rail a.active { background: #2b3a67; color: #cdd6ff; }
+.rail a:hover { color: var(--text); }
+.rail .sp { flex: 1; }
+
+main { display: grid; grid-template-columns: minmax(300px, 1fr) 420px; height: 100vh; }
+.canvas { overflow: auto; display: grid; place-items: center; padding: 30px; border-right: 1px solid var(--line); }
+.shot { position: relative; width: 260px; border: 1px solid var(--line); border-radius: 16px;
+        overflow: hidden; }
+.box { position: absolute; border: 2px solid var(--signal); border-radius: 4px; background: var(--signal-dim);
+       display: grid; place-items: start; }
+.box i { font: 600 9px var(--mono); color: var(--signal); background: var(--bg); padding: 0 3px; border-radius: 2px; }
+.box.dashed { border-style: dashed; opacity: .55; }
+
+.side { overflow-y: auto; padding: 22px 24px 60px; }
+.back { color: var(--muted); text-decoration: none; font-size: 12.5px; }
+.back:hover { color: var(--text); }
+.side h1 { font-family: var(--mono); font-size: 18px; margin: 10px 0 2px; }
+.side .desc { color: var(--muted); margin-bottom: 16px; }
+.digest { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line);
+          border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 22px; }
+.digest div { background: var(--panel); padding: 9px 12px; }
+.digest b { display: block; font-size: 10.5px; color: var(--muted); font-weight: 500;
+            text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+.digest span, .digest a { font-family: var(--mono); font-size: 12px; color: var(--text); }
+.digest a { color: var(--accent); }
+.btn { background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+       border-radius: 6px; padding: 5px 11px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.btn--danger { color: var(--bad); } .btn--danger:hover { border-color: var(--bad); }
+
+.elements h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
+               margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.elements h2 .count { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px;
+                      padding: 0 8px; font-size: 11px; font-family: var(--mono); }
+.el { border: 1px solid var(--line); border-radius: 8px; background: var(--panel);
+      padding: 10px 12px; margin-bottom: 8px; }
+.el:hover { border-color: var(--signal); }
+.el__top { display: flex; align-items: center; gap: 8px; }
+.el__num { font: 600 10px var(--mono); color: var(--signal); width: 16px; }
+.el__slug { font-family: var(--mono); font-size: 12.5px; }
+.kind { font-size: 10px; font-family: var(--mono); padding: 1px 6px; border-radius: 3px;
+        background: var(--panel-2); border: 1px solid var(--line); color: #9fb4ff; }
+.el__ignore { margin-left: auto; background: none; border: 1px solid var(--line); color: var(--muted);
+              border-radius: 5px; font-size: 10.5px; padding: 2px 8px; cursor: pointer; }
+.el__ignore:hover { color: var(--bad); border-color: var(--bad); }
+.el__desc { color: var(--muted); font-size: 12px; margin: 5px 0 7px 24px; }
+.loc { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: 24px; padding: 2px 0;
+       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loc b { color: var(--text); font-weight: 500; }
+.loc .hits { color: var(--ok); }
+.ignored { margin-top: 22px; }
+.ignored .el { opacity: .6; }
+.toggle { background: none; border: none; color: var(--muted); font: inherit; cursor: pointer; padding: 0; }
+
+.ph { font-size: 9px; color: #222; background: #f6f6f8; }
+.ph .stat { background: #fff; color: #555; padding: 3px 9px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 7px 10px; font-weight: 600; font-size: 10px; }
+.ph .body { padding: 10px; height: 380px; position: relative; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 5px; padding: 8px 9px; margin-bottom: 9px; color: #555; }
+.btnP { background: #22223b; color: #fff; border-radius: 5px; padding: 9px; text-align: center; font-weight: 600; }
+.err { color: #b03030; background: #fdecec; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+.logoP { text-align: center; font-weight: 700; color: #22223b; padding: 26px 0 18px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <div class="logo"></div>
+  <a href="#"><span class="ic">⌂</span>Overview</a>
+  <a href="index.html"><span class="ic">⚑</span>Problems</a>
+  <a href="runs.html"><span class="ic">⎇</span>Runs</a>
+  <a href="#"><span class="ic">◔</span>Graphs</a>
+  <a href="#"><span class="ic">▦</span>Timeline</a>
+  <div class="sp"></div>
+  <a href="views.html" class="active"><span class="ic">▣</span>Views</a>
+</nav>
+
+<main>
+  <section class="canvas">
+    <div class="shot">
+      <div class="ph">
+        <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+        <div class="bar">My Demo App</div>
+        <div class="body">
+          <div class="logoP">My Demo App</div>
+          <div class="field">bob@example.com</div>
+          <div class="field">••••••</div>
+          <div class="btnP">Login</div>
+          <div class="err" style="margin-top:10px">Provided credentials do not match any user in this service.</div>
+          <div class="box" style="left:12px;top:20px;width:232px;height:44px"><i>1</i></div>
+          <div class="box" style="left:12px;top:92px;width:232px;height:36px"><i>2</i></div>
+          <div class="box" style="left:12px;top:137px;width:232px;height:36px"><i>3</i></div>
+          <div class="box" style="left:12px;top:182px;width:232px;height:38px"><i>4</i></div>
+          <div class="box" style="left:12px;top:232px;width:232px;height:34px"><i>5</i></div>
+          <div class="box dashed" style="left:150px;top:280px;width:94px;height:18px"><i>6</i></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <a class="back" href="views.html">← views / My Demo App 1.0</a>
+    <h1>login</h1>
+    <p class="desc">Login form with username and password fields and a submit button.</p>
+    <div class="digest">
+      <div><b>Fingerprint</b><span>9f2c…e77a</span></div>
+      <div><b>Status</b><span>active</span></div>
+      <div><b>Source</b><span>crawler</span></div>
+      <div><b>Page source</b><a href="#">xml · 3d91…bc</a></div>
+    </div>
+    <div style="margin-bottom:20px"><button class="btn btn--danger">delete view</button></div>
+
+    <section class="elements">
+      <h2>Elements <span class="count">5</span></h2>
+      <div class="el"><div class="el__top"><span class="el__num">1</span><span class="el__slug">logo</span><span class="kind">IMAGE</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">App logo above the form</p>
+        <div class="loc">✦ <b>resource-id</b> com.saucelabs.mydemoapp.android:id/logoIV <span class="hits">· 41 hits</span></div></div>
+      <div class="el"><div class="el__top"><span class="el__num">2</span><span class="el__slug">username_input</span><span class="kind">INPUT</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Username / email field</p>
+        <div class="loc">✦ <b>resource-id</b> …:id/userNameET <span class="hits">· 38 hits</span></div>
+        <div class="loc">✦ <b>xpath</b> //android.widget.EditText[1]</div></div>
+      <div class="el"><div class="el__top"><span class="el__num">3</span><span class="el__slug">password_input</span><span class="kind">INPUT</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Password field</p>
+        <div class="loc">✦ <b>resource-id</b> …:id/passwordET <span class="hits">· 38 hits</span></div></div>
+      <div class="el"><div class="el__top"><span class="el__num">4</span><span class="el__slug">login_button</span><span class="kind">BUTTON</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Submits the login form</p>
+        <div class="loc">✦ <b>accessibility-id</b> Login <span class="hits">· 36 hits</span></div>
+        <div class="loc">✦ <b>resource-id</b> …:id/loginBtn</div></div>
+      <div class="el"><div class="el__top"><span class="el__num">5</span><span class="el__slug">error_text</span><span class="kind">TEXT</span><button class="el__ignore">ignore</button></div>
+        <p class="el__desc">Credentials error message, shown on failed login</p>
+        <div class="loc">✦ <b>resource-id</b> …:id/errorTV <span class="hits">· 12 hits</span></div></div>
+    </section>
+
+    <section class="elements ignored">
+      <h2><button class="toggle">▾ Ignored <span class="count">1</span></button></h2>
+      <div class="el"><div class="el__top"><span class="el__num">6</span><span class="el__slug">element_6</span><span class="kind">TEXT</span><button class="el__ignore">restore</button></div>
+        <p class="el__desc">"Login" label inside the button — the button already carries it</p></div>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal B — View detail</title>
+<style>
+:root {
+  --bg: #f4f5f8; --card: #ffffff; --line: #e3e7ee; --text: #1d2330; --muted: #6b7484;
+  --ok: #1f9d63; --bad: #d83a4b; --accent: #4a5fd9; --signal: #e8631a;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 0 28px;
+          display: flex; align-items: center; gap: 22px; height: 56px; }
+.topbar .brand { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.topbar .brand i { width: 20px; height: 20px; border-radius: 6px; background: var(--accent); display: inline-block; }
+.topbar nav { display: flex; gap: 4px; }
+.topbar nav a { color: var(--muted); text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+.topbar nav a.active { background: #eef0fd; color: var(--accent); }
+.topbar .env { margin-left: auto; color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 24px 28px 60px;
+        display: grid; grid-template-columns: 300px 1fr; gap: 22px; align-items: start; }
+.back { color: var(--muted); text-decoration: none; font-size: 12.5px; grid-column: 1 / -1; }
+.back:hover { color: var(--accent); }
+
+.shot-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.shot { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.box { position: absolute; border: 2px solid var(--signal); border-radius: 4px; background: rgba(232,99,26,.12);
+       display: grid; place-items: start; }
+.box i { font: 600 9px var(--mono); color: var(--signal); background: #fff; padding: 0 3px; border-radius: 2px; }
+.box.dashed { border-style: dashed; opacity: .55; }
+.shot-cap { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 10px; }
+
+.panel h1 { font-family: var(--mono); font-size: 19px; }
+.panel .desc { color: var(--muted); margin: 4px 0 16px; }
+.digest { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line);
+          border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 18px; }
+.digest div { background: var(--card); padding: 10px 14px; }
+.digest b { display: block; font-size: 10.5px; color: var(--muted); font-weight: 600;
+            text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
+.digest span, .digest a { font-family: var(--mono); font-size: 12px; }
+.digest a { color: var(--accent); }
+.btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px;
+       padding: 6px 13px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.btn--danger { color: var(--bad); } .btn--danger:hover { border-color: var(--bad); }
+
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line);
+        border-radius: 10px; overflow: hidden; font-size: 13px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+     letter-spacing: .05em; padding: 8px 12px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+td { padding: 9px 12px; border-bottom: 1px solid #eef1f5; vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+tr.ignored td { opacity: .55; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.kind { font-size: 10px; font-family: var(--mono); padding: 1px 6px; border-radius: 3px;
+        background: #eef0fd; color: var(--accent); }
+.num { font: 600 11px var(--mono); color: var(--signal); }
+.loc { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.loc b { color: var(--text); font-weight: 500; }
+.hits { color: var(--ok); }
+.rowbtn { border: 1px solid var(--line); background: none; border-radius: 5px; font-size: 11px;
+          padding: 2px 9px; cursor: pointer; color: var(--muted); }
+.rowbtn:hover { color: var(--bad); border-color: var(--bad); }
+.rowbtn.restore:hover { color: var(--ok); border-color: var(--ok); }
+h3.sec { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 0 10px; }
+
+.ph { font-size: 9px; color: #222; background: #f6f6f8; }
+.ph .stat { background: #fff; color: #555; padding: 3px 9px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 7px 10px; font-weight: 600; font-size: 10px; }
+.ph .body { padding: 10px; height: 400px; position: relative; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 5px; padding: 8px 9px; margin-bottom: 9px; color: #555; }
+.btnP { background: #22223b; color: #fff; border-radius: 5px; padding: 9px; text-align: center; font-weight: 600; }
+.err { color: #b03030; background: #fdecec; border-radius: 4px; padding: 6px 8px; margin-bottom: 8px; }
+.logoP { text-align: center; font-weight: 700; color: #22223b; padding: 26px 0 18px; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand"><i></i>agentic<b style="font-weight:400;color:var(--muted)">/reports</b></span>
+  <nav>
+    <a href="index.html">Launches</a><a href="tests.html">Test cases</a><a href="analytics.html">Analytics</a>
+    <a href="runs.html">Runs</a><a href="views.html" class="active">Repository</a>
+  </nav>
+  <span class="env">main · My Demo App 1.0 · Pixel 7 Pro (Android 34)</span>
+</header>
+
+<div class="wrap">
+  <a class="back" href="views.html">← Repository / My Demo App / 1.0</a>
+
+  <div class="shot-card">
+    <div class="shot">
+      <div class="ph">
+        <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+        <div class="bar">My Demo App</div>
+        <div class="body">
+          <div class="logoP">My Demo App</div>
+          <div class="field">bob@example.com</div>
+          <div class="field">••••••</div>
+          <div class="btnP">Login</div>
+          <div class="err" style="margin-top:10px">Provided credentials do not match any user in this service.</div>
+          <div class="box" style="left:12px;top:20px;width:calc(100% - 24px);height:44px"><i>1</i></div>
+          <div class="box" style="left:12px;top:92px;width:calc(100% - 24px);height:36px"><i>2</i></div>
+          <div class="box" style="left:12px;top:137px;width:calc(100% - 24px);height:36px"><i>3</i></div>
+          <div class="box" style="left:12px;top:182px;width:calc(100% - 24px);height:38px"><i>4</i></div>
+          <div class="box" style="left:12px;top:232px;width:calc(100% - 24px);height:34px"><i>5</i></div>
+          <div class="box dashed" style="left:58%;top:280px;width:36%;height:18px"><i>6</i></div>
+        </div>
+      </div>
+    </div>
+    <div class="shot-cap">screenshot · blob 9f2c…e77a · captured 3 days ago</div>
+  </div>
+
+  <div class="panel">
+    <h1>login</h1>
+    <p class="desc">Login form with username and password fields and a submit button.</p>
+    <div class="digest">
+      <div><b>Fingerprint</b><span>9f2c…e77a</span></div>
+      <div><b>Status</b><span>active</span></div>
+      <div><b>Source</b><span>crawler</span></div>
+      <div><b>Page source</b><a href="#">xml · 3d91…bc</a></div>
+    </div>
+    <button class="btn btn--danger">delete view</button>
+
+    <h3 class="sec">Elements — 5 active</h3>
+    <table>
+      <thead><tr><th></th><th>Slug</th><th>Kind</th><th>Description</th><th>Locators</th><th></th></tr></thead>
+      <tbody>
+        <tr><td class="num">1</td><td class="mono">logo</td><td><span class="kind">IMAGE</span></td><td>App logo above the form</td>
+          <td class="loc">✦ <b>resource-id</b> …:id/logoIV <span class="hits">· 41 hits</span></td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">2</td><td class="mono">username_input</td><td><span class="kind">INPUT</span></td><td>Username / email field</td>
+          <td class="loc">✦ <b>resource-id</b> …:id/userNameET <span class="hits">· 38 hits</span><br>✦ <b>xpath</b> //android.widget.EditText[1]</td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">3</td><td class="mono">password_input</td><td><span class="kind">INPUT</span></td><td>Password field</td>
+          <td class="loc">✦ <b>resource-id</b> …:id/passwordET <span class="hits">· 38 hits</span></td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">4</td><td class="mono">login_button</td><td><span class="kind">BUTTON</span></td><td>Submits the login form</td>
+          <td class="loc">✦ <b>accessibility-id</b> Login <span class="hits">· 36 hits</span><br>✦ <b>resource-id</b> …:id/loginBtn</td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+        <tr><td class="num">5</td><td class="mono">error_text</td><td><span class="kind">TEXT</span></td><td>Credentials error message, shown on failed login</td>
+          <td class="loc">✦ <b>resource-id</b> …:id/errorTV <span class="hits">· 12 hits</span></td>
+          <td><button class="rowbtn">ignore</button></td></tr>
+      </tbody>
+    </table>
+
+    <h3 class="sec">Ignored — 1 (drops out of planner grounding, busts the plan cache)</h3>
+    <table>
+      <tbody>
+        <tr class="ignored"><td class="num">6</td><td class="mono">element_6</td><td><span class="kind">TEXT</span></td>
+          <td>"Login" label inside the button — the button already carries it</td>
+          <td class="loc">✦ <b>xpath</b> //android.widget.Button/android.widget.TextView</td>
+          <td><button class="rowbtn restore">restore</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</body>
+</html>

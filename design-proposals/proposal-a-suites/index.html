@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal A — Suites</title>
+<style>
+:root {
+  --bg: #171a21; --panel: #1e222b; --panel-2: #232834; --line: #2c3341;
+  --text: #dde3ec; --muted: #7c8798;
+  --ok: #43c580; --bad: #f05555; --warn: #f5c542; --skip: #8b94a3; --unk: #a06cf5;
+  --accent: #6c7bf5; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text);
+       display: grid; grid-template-columns: 64px minmax(420px, 520px) 1fr; height: 100vh; }
+
+/* ---- icon rail ---- */
+.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex;
+        flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; }
+.rail .logo { width: 34px; height: 34px; border-radius: 50%; margin-bottom: 14px;
+  background: conic-gradient(#f05555, #f5c542, #43c580, #6c7bf5, #a06cf5, #f05555); }
+.rail a { width: 44px; padding: 8px 0 6px; border-radius: 8px; text-align: center;
+          color: var(--muted); text-decoration: none; font-size: 9.5px; }
+.rail a .ic { font-size: 17px; display: block; }
+.rail a.active { background: #2b3a67; color: #cdd6ff; }
+.rail a:hover { color: var(--text); }
+.rail .sp { flex: 1; }
+
+/* ---- middle pane ---- */
+.mid { border-right: 1px solid var(--line); overflow-y: auto; background: var(--bg); }
+.mid__head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 10px; }
+.mid__head h1 { font-size: 16px; font-weight: 600; }
+.mid__head input { flex: 1; background: var(--panel-2); border: 1px solid var(--line);
+                   border-radius: 6px; color: var(--text); padding: 7px 10px; font: inherit; }
+.sorts { display: flex; gap: 18px; padding: 4px 16px 10px; color: var(--muted); font-size: 12.5px;
+         border-bottom: 1px solid var(--line); align-items: center; flex-wrap: wrap; }
+.sorts b { font-weight: 500; cursor: pointer; }
+.status-counts { margin-left: auto; display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
+.pill { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: inline-grid;
+        place-items: center; font-size: 12px; font-weight: 600; color: #14171d; }
+.pill.f { background: var(--bad); } .pill.b { background: var(--warn); }
+.pill.p { background: var(--ok); } .pill.s { background: var(--skip); } .pill.u { background: var(--unk); }
+.marks { display: flex; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line);
+         align-items: center; color: var(--muted); font-size: 12.5px; }
+.chip { border: 1px solid var(--line); border-radius: 14px; padding: 3px 10px; cursor: pointer; }
+.chip.on { border-color: var(--accent); color: #cdd6ff; background: rgba(108,123,245,.12); }
+
+.suite { border-bottom: 1px solid var(--line); }
+.suite__row { display: flex; align-items: center; gap: 8px; padding: 10px 16px; cursor: pointer; }
+.suite__row:hover { background: var(--panel); }
+.suite__row .caret { color: var(--muted); width: 12px; transition: transform .15s; }
+.suite.open .suite__row .caret { transform: rotate(90deg); }
+.suite__name { font-family: var(--mono); font-size: 12.5px; }
+.suite__badges { margin-left: auto; display: flex; gap: 5px; }
+.suite__body { display: none; padding-bottom: 6px; }
+.suite.open .suite__body { display: block; }
+.t { display: flex; align-items: center; gap: 9px; padding: 7px 16px 7px 36px; cursor: pointer; }
+.t:hover { background: var(--panel); }
+.t.sel { background: #27324a; box-shadow: inset 2px 0 0 var(--accent); }
+.t .st { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+         font-size: 11px; color: #14171d; font-weight: 700; flex: none; }
+.st.p { background: var(--ok); } .st.f { background: var(--bad); }
+.t .ord { color: var(--muted); font-size: 12px; }
+.t .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t .mk { color: var(--muted); font-size: 12px; }
+.t .dur { margin-left: auto; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+
+/* ---- detail pane ---- */
+.detail { overflow-y: auto; padding: 22px 28px; }
+.empty { color: var(--muted); text-align: center; margin-top: 40vh; }
+.crumb { color: var(--muted); font-size: 12.5px; font-family: var(--mono); margin-bottom: 6px; }
+.detail h2 { font-size: 19px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+.badge { font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 3px 9px; border-radius: 4px; }
+.badge.PASSED { background: rgba(67,197,128,.15); color: var(--ok); }
+.badge.FAILED { background: rgba(240,85,85,.15); color: var(--bad); }
+.tags { display: flex; gap: 6px; margin: 10px 0 18px; }
+.tag { font-size: 11.5px; border: 1px solid var(--line); color: var(--muted);
+       border-radius: 4px; padding: 2px 8px; font-family: var(--mono); }
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px;
+        background: var(--line); border: 1px solid var(--line); border-radius: 8px;
+        overflow: hidden; margin-bottom: 22px; }
+.meta div { background: var(--panel); padding: 10px 14px; }
+.meta b { display: block; font-size: 11px; color: var(--muted); font-weight: 500;
+          text-transform: uppercase; letter-spacing: .05em; margin-bottom: 3px; }
+.meta span { font-family: var(--mono); font-size: 12.5px; }
+.steps h3, .att h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em;
+                     color: var(--muted); margin: 0 0 10px; }
+.step { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; background: var(--panel); }
+.step__row { display: flex; gap: 10px; align-items: center; padding: 10px 14px; cursor: pointer; }
+.step__id { font-family: var(--mono); color: var(--muted); font-size: 12px; width: 30px; }
+.act { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 4px;
+       background: var(--panel-2); border: 1px solid var(--line); color: #9fb4ff; flex: none; }
+.act.ASSERT { color: var(--warn); }
+.step__desc { flex: 1; }
+.step__ref { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.step__dur { font-family: var(--mono); font-size: 11.5px; color: var(--muted); width: 60px; text-align: right; }
+.step__more { display: none; border-top: 1px solid var(--line); padding: 12px 14px; }
+.step.open .step__more { display: block; }
+.step.failed { border-color: rgba(240,85,85,.5); }
+.msg { background: rgba(240,85,85,.08); border: 1px solid rgba(240,85,85,.35); border-radius: 6px;
+       padding: 10px 12px; font-family: var(--mono); font-size: 12px; color: #ffb3b3; margin-bottom: 10px; }
+.loc { font-family: var(--mono); font-size: 12px; color: var(--muted); padding: 3px 0; }
+.loc b { color: var(--text); font-weight: 500; }
+.loc .r { color: var(--bad); } .loc .g { color: var(--ok); }
+
+/* fake phone screenshot */
+.phone { width: 200px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+         background: #f6f6f8; color: #222; font-size: 9px; flex: none; }
+.phone .bar { background: #22223b; color: #fff; padding: 5px 8px; font-weight: 600; font-size: 9.5px; }
+.phone .stat { background: #fff; color: #555; padding: 2px 8px; display: flex; justify-content: space-between; }
+.prod { background: #fff; margin: 6px; border-radius: 6px; padding: 6px; border: 1px solid #e3e3e8; }
+.prod .img { height: 34px; border-radius: 4px; background: #d9dce3; margin-bottom: 4px; }
+.prod .nm { font-weight: 600; } .prod .pr { color: #2f7d4f; }
+.attgrid { display: flex; gap: 18px; align-items: flex-start; }
+.attnote { color: var(--muted); font-size: 12px; max-width: 320px; }
+.attnote a { color: var(--accent); }
+.cap { font-size: 11px; color: var(--muted); margin-top: 6px; font-family: var(--mono); }
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <div class="logo"></div>
+  <a href="#"><span class="ic">⌂</span>Overview</a>
+  <a href="#"><span class="ic">⚑</span>Categories</a>
+  <a href="#" class="active"><span class="ic">▤</span>Suites</a>
+  <a href="runs.html"><span class="ic">⎇</span>Runs</a>
+  <a href="#"><span class="ic">◔</span>Graphs</a>
+  <a href="#"><span class="ic">▦</span>Timeline</a>
+  <div class="sp"></div>
+  <a href="views.html"><span class="ic">▣</span>Views</a>
+</nav>
+
+<section class="mid">
+  <div class="mid__head">
+    <h1>Suites</h1>
+    <input placeholder="Search tests…">
+  </div>
+  <div class="sorts">
+    <b>order ⇅</b><b>name ☰</b><b>duration ⇅</b><b>status ⇅</b>
+    <span class="status-counts">Status:
+      <span class="pill f">3</span><span class="pill b">0</span><span class="pill p">5</span><span class="pill s">0</span><span class="pill u">0</span>
+    </span>
+  </div>
+  <div class="marks">Marks:
+    <span class="chip">⟳ retry</span><span class="chip on">⚠ known issue</span><span class="chip">⊘ muted</span><span class="chip">⚡ flaky</span>
+  </div>
+  <div id="tree"></div>
+</section>
+
+<section class="detail" id="detail">
+  <p class="empty">No item selected</p>
+</section>
+
+<script>
+const SUITES = [
+  { name: "tests/login.test.md", tags: ["smoke","auth"], tests: [
+    { n: 1, name: "User can log in with valid credentials", st: "PASSED", dur: "18s 412ms", tags: ["smoke","auth"],
+      plan: { id: "pl_9f2c", gen: 3, cache: "HIT", model: "claude-sonnet-4-5", tokens: null },
+      steps: [
+        ["s1","TAP","open the navigation menu","nav.menu_button","1s 204ms"],
+        ["s2","TAP","tap “Log In” in the menu","nav.login_menu_item","902ms"],
+        ["s3","TYPE_TEXT","enter the username “bob@example.com”","login.username_input","1s 781ms"],
+        ["s4","TYPE_TEXT","enter the password “••••••”","login.password_input","1s 633ms"],
+        ["s5","TAP","tap the login button","login.login_button","1s 088ms"],
+        ["s6","ASSERT","the product catalog is shown, listing the Sauce Labs Backpack","products.catalog_list","2s 341ms"],
+      ]},
+    { n: 2, name: "User sees an error with wrong password", st: "PASSED", dur: "14s 066ms", tags: ["auth"],
+      plan: { id: "pl_31ab", gen: 1, cache: "HIT", model: "claude-sonnet-4-5", tokens: null },
+      steps: [
+        ["s1","TAP","open the navigation menu","nav.menu_button","1s 101ms"],
+        ["s2","TAP","tap “Log In” in the menu","nav.login_menu_item","877ms"],
+        ["s3","TYPE_TEXT","enter the username “bob@example.com”","login.username_input","1s 702ms"],
+        ["s4","TYPE_TEXT","enter the password “wrong”","login.password_input","1s 488ms"],
+        ["s5","TAP","tap the login button","login.login_button","1s 015ms"],
+        ["s6","ASSERT","an error “Provided credentials do not match” is shown","login.error_text","1s 990ms"],
+      ]},
+  ]},
+  { name: "tests/catalog.test.md", tags: ["smoke","catalog"], tests: [
+    { n: 1, name: "Catalog lists products after launch", st: "PASSED", dur: "9s 804ms", tags: ["smoke"],
+      plan: { id: "pl_77e0", gen: 2, cache: "HIT", model: "claude-sonnet-4-5", tokens: null },
+      steps: [
+        ["s1","WAIT_FOR_VIEW","wait for the catalog to load","products.catalog_list","3s 120ms"],
+        ["s2","ASSERT","at least four products are listed","products.catalog_list","1s 402ms"],
+      ]},
+    { n: 2, name: "User can filter by category", st: "FAILED", dur: "22s 710ms", tags: ["catalog"], flaky: true,
+      plan: { id: "pl_a452", gen: 4, cache: "HIT", model: "claude-sonnet-4-5", tokens: null },
+      steps: [
+        ["s1","TAP","open the filter sheet","products.filter_button","1s 002ms"],
+        ["s2","TAP","choose the “Jackets” category","products.category_jackets","944ms"],
+        ["s3","TAP","apply the filter","products.apply_filter","881ms"],
+      ],
+      failed: ["s4","SCROLL_TO","scroll to the last product","products.catalog_list","18s 003ms",
+        "Element 'products.last_product' not found after 5 swipe attempts. View 'products' still showing 4 of 4 items.",
+        [["resource-id","com.saucelabs.mydemoapp.android:id/productIV — last child","fail"],
+         ["xpath","//androidx.recyclerview.widget.RecyclerView/android.widget.FrameLayout[last()]","fail"]]]},
+  ]},
+  { name: "tests/checkout.test.md", tags: ["checkout"], tests: [
+    { n: 1, name: "User can add a product to the cart", st: "PASSED", dur: "21s 340ms", tags: ["checkout"],
+      plan: { id: "pl_5b19", gen: 1, cache: "GENERATED", model: "claude-sonnet-4-5",
+              tokens: "4 812 in · 1 204 out" },
+      steps: [
+        ["s1","TAP","open the first product","products.first_product","1s 320ms"],
+        ["s2","TAP","tap “Add to cart”","product.add_to_cart","1s 044ms"],
+        ["s3","ASSERT","the cart badge shows 1","nav.cart_badge","1s 866ms"],
+      ]},
+    { n: 2, name: "User can complete checkout", st: "FAILED", dur: "31s 942ms", tags: ["checkout"], known: true,
+      plan: { id: "pl_c8d1", gen: 2, cache: "HIT", model: "claude-sonnet-4-5", tokens: null },
+      steps: [
+        ["s1","TAP","open the cart","nav.cart_button","1s 117ms"],
+        ["s2","TAP","tap “Proceed to checkout”","cart.checkout_button","966ms"],
+        ["s3","TYPE_TEXT","enter the full name “Bob Example”","checkout.name_input","1s 540ms"],
+        ["s4","TYPE_TEXT","enter the card number “4111 1111 1111 1111”","checkout.card_input","2s 208ms"],
+        ["s5","TAP","tap “Review order”","checkout.review_button","1s 102ms"],
+      ],
+      failed: ["s6","TAP","tap “Place order”","checkout.submit_order","10s 412ms",
+        "Element 'checkout.submit_order' not interactable: all 3 locators exhausted. Screen was 'checkout.review' — expected 'checkout.payment'.",
+        [["accessibility-id","Place Order","fail"],
+         ["resource-id","com.saucelabs.mydemoapp.android:id/placeOrderBtn","fail"],
+         ["xpath","//android.widget.Button[@text='Place Order']","fail"]]],
+      attachment: true },
+  ]},
+  { name: "tests/failure-capture-demo.test.md", tags: ["demo"], tests: [
+    { n: 1, name: "Catalog shows the wrong product title", st: "FAILED", dur: "15s 620ms", tags: ["demo"],
+      plan: { id: "pl_d003", gen: 1, cache: "HIT", model: "claude-sonnet-4-5", tokens: null },
+      steps: [
+        ["s1","TAP","open the navigation menu","nav.menu_button","1s 090ms"],
+        ["s2","TAP","tap “Log In” in the menu","nav.login_menu_item","901ms"],
+        ["s3","TYPE_TEXT","enter the username “bob@example.com”","login.username_input","1s 755ms"],
+        ["s4","TYPE_TEXT","enter the password “••••••”","login.password_input","1s 590ms"],
+        ["s5","TAP","tap the login button","login.login_button","1s 022ms"],
+      ],
+      failed: ["s6","ASSERT","the first product is titled “Sauce Labs Onesie”","products.first_product_title","1s 408ms",
+        "Assertion failed: expected text 'Sauce Labs Onesie' but was 'Sauce Labs Backpack'.",
+        [["resource-id","com.saucelabs.mydemoapp.android:id/titleTV","ok — resolved"]]],
+      attachment: true },
+  ]},
+];
+
+const tree = document.getElementById("tree");
+SUITES.forEach((s, i) => {
+  const f = s.tests.filter(t => t.st === "FAILED").length, p = s.tests.length - f;
+  const el = document.createElement("div");
+  el.className = "suite" + (i === 3 ? " open" : "");
+  el.innerHTML = `
+    <div class="suite__row">
+      <span class="caret">▸</span><span class="suite__name">${s.name}</span>
+      <span class="suite__badges">${f ? `<span class="pill f">${f}</span>` : ""}${p ? `<span class="pill p">${p}</span>` : ""}</span>
+    </div>
+    <div class="suite__body">
+      ${s.tests.map((t, j) => `
+        <div class="t" data-s="${i}" data-t="${j}">
+          <span class="st ${t.st === "PASSED" ? "p" : "f"}">${t.st === "PASSED" ? "✓" : "✗"}</span>
+          <span class="ord">#${t.n}</span><span class="nm">${t.name}</span>
+          ${t.known ? '<span class="mk">⚠</span>' : ""}${t.flaky ? '<span class="mk">⚡</span>' : ""}
+          <span class="dur">${t.dur}</span>
+        </div>`).join("")}
+    </div>`;
+  el.querySelector(".suite__row").onclick = () => el.classList.toggle("open");
+  tree.appendChild(el);
+});
+
+const phone = cap => `
+  <div>
+    <div class="phone">
+      <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+      <div class="bar">My Demo App</div>
+      <div class="prod"><div class="img"></div><div class="nm">Sauce Labs Backpack</div><div class="pr">$ 29.99</div></div>
+      <div class="prod"><div class="img" style="background:#c9cdd8"></div><div class="nm">Sauce Labs Bike Light</div><div class="pr">$ 9.99</div></div>
+    </div>
+    <div class="cap">${cap}</div>
+  </div>`;
+
+function showTest(si, ti, rowEl) {
+  document.querySelectorAll(".t.sel").forEach(e => e.classList.remove("sel"));
+  rowEl.classList.add("sel");
+  const s = SUITES[si], t = s.tests[ti];
+  const stepHtml = (arr, failed) => arr && `
+    <div class="step ${failed ? "failed open" : ""}">
+      <div class="step__row">
+        <span class="st ${failed ? "f" : "p"}">${failed ? "✗" : "✓"}</span>
+        <span class="step__id">${arr[0]}</span>
+        <span class="act ${arr[1]}">${arr[1]}</span>
+        <span class="step__desc">${arr[2]}</span>
+        <span class="step__ref">${arr[3]}</span>
+        <span class="step__dur">${arr[4]}</span>
+      </div>
+      ${failed ? `<div class="step__more">
+        <div class="msg">${arr[5]}</div>
+        ${arr[6].map(l => `<div class="loc">✦ <b>${l[0]}</b> — ${l[1]} <span class="${l[2] === "fail" ? "r" : "g"}">${l[2]}</span></div>`).join("")}
+      </div>` : ""}
+    </div>`;
+
+  document.getElementById("detail").innerHTML = `
+    <div class="crumb">${s.name} › #${t.n}</div>
+    <h2>${t.name} <span class="badge ${t.st}">${t.st}</span>
+        ${t.flaky ? '<span class="badge" style="background:rgba(245,197,66,.15);color:var(--warn)">FLAKY</span>' : ""}
+        ${t.known ? '<span class="badge" style="background:rgba(245,197,66,.15);color:var(--warn)">KNOWN ISSUE</span>' : ""}</h2>
+    <div class="tags">${t.tags.map(x => `<span class="tag">${x}</span>`).join("")}</div>
+    <div class="meta">
+      <div><b>Duration</b><span>${t.dur}</span></div>
+      <div><b>Plan</b><span>${t.plan.id} · gen ${t.plan.gen} · cache ${t.plan.cache}</span></div>
+      <div><b>Model</b><span>${t.plan.model}</span></div>
+      <div><b>Tokens (planning)</b><span>${t.plan.tokens ?? "— cache hit, no spend"}</span></div>
+      <div><b>Device</b><span>Pixel 7 Pro · Android 34</span></div>
+      <div><b>App</b><span>My Demo App 1.0</span></div>
+    </div>
+    <div class="steps"><h3>Steps — ${t.steps.length + (t.failed ? 1 : 0)} attempted${t.failed ? ", stopped at " + t.failed[0] : ""}</h3>
+      ${t.steps.map(st => stepHtml(st, false)).join("")}
+      ${stepHtml(t.failed, true) ?? ""}
+    </div>
+    ${t.attachment ? `<div class="att" style="margin-top:22px"><h3>Failure capture</h3>
+      <div class="attgrid">
+        ${phone("screenshot · 8f2c…a1 · device, at failure")}
+        <div class="attnote">
+          Captured on the device the moment ${t.failed[0]} failed — not the repository's picture of the
+          expected screen. No bounding box: those coordinates describe a screen that wasn't there.<br><br>
+          <a href="#">page source · 3d91…bc · XML</a><br><br>
+          Blob-backed and content-addressed; identical failure screens across runs share one file.
+        </div>
+      </div></div>` : ""}`;
+  document.getElementById("detail").scrollTop = 0;
+}
+
+tree.addEventListener("click", e => {
+  const row = e.target.closest(".t");
+  if (row) showTest(+row.dataset.s, +row.dataset.t, row);
+});
+document.querySelectorAll(".marks .chip").forEach(c => c.onclick = () => c.classList.toggle("on"));
+
+// preselect the first failing test so the pane isn't empty
+const firstFail = [...document.querySelectorAll(".t")].find(r => SUITES[r.dataset.s].tests[r.dataset.t].st === "FAILED");
+if (firstFail) { firstFail.closest(".suite").classList.add("open"); showTest(+firstFail.dataset.s, +firstFail.dataset.t, firstFail); }
+</script>
+</body>
+</html>

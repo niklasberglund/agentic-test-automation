@@ -1,26 +1,50 @@
 import { Navigate, Route, Routes } from "react-router-dom";
-import { ViewsPage } from "./routes/ViewsPage";
-import { ViewDetailPage } from "./routes/ViewDetailPage";
-import { RunsPage } from "./routes/RunsPage";
+import { TopBar } from "./components/TopBar";
+import { AnalyticsPage } from "./routes/AnalyticsPage";
+import { DashboardPage } from "./routes/DashboardPage";
+import { LaunchesPage } from "./routes/LaunchesPage";
 import { RunDetailPage } from "./routes/RunDetailPage";
+import { TestCaseDetailPage } from "./routes/TestCaseDetailPage";
+import { TestCasesPage } from "./routes/TestCasesPage";
 import { ToolsPage } from "./routes/ToolsPage";
-import { Sidebar } from "./components/Sidebar";
+import { ViewDetailPage } from "./routes/ViewDetailPage";
+import { ViewsPage } from "./routes/ViewsPage";
 
 export function App() {
   return (
     <div className="shell">
-      <Sidebar />
-      <div className="shell__main">
-        <Routes>
-          <Route path="/" element={<Navigate to="/views" replace />} />
-          <Route path="/views" element={<ViewsPage />} />
-          <Route path="/views/:viewId" element={<ViewDetailPage />} />
-          <Route path="/runs" element={<RunsPage />} />
-          <Route path="/runs/:runId" element={<RunDetailPage />} />
-          <Route path="/tools" element={<ToolsPage />} />
-          <Route path="*" element={<Navigate to="/views" replace />} />
-        </Routes>
-      </div>
+      <TopBar />
+      <Routes>
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
+
+        <Route path="/launches" element={<LaunchesPage />} />
+        <Route path="/runs/:runId" element={<RunDetailPage />} />
+
+        <Route path="/tests" element={<TestCasesPage />} />
+        <Route path="/tests/:testKey" element={<TestCaseDetailPage />} />
+
+        <Route path="/analytics" element={<AnalyticsPage />} />
+
+        <Route path="/repository" element={<ViewsPage />} />
+        <Route path="/repository/views/:viewId" element={<ViewDetailPage />} />
+        <Route path="/repository/tools" element={<ToolsPage />} />
+
+        {/* The pre-B2 URLs. Views were linkable — a view detail page is the thing people
+            paste to each other — so they redirect rather than 404. */}
+        <Route path="/views" element={<Navigate to="/repository" replace />} />
+        <Route path="/views/:viewId" element={<LegacyViewRedirect />} />
+        <Route path="/tools" element={<Navigate to="/repository/tools" replace />} />
+        <Route path="/runs" element={<Navigate to="/launches" replace />} />
+
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
     </div>
   );
+}
+
+/** `/views/:id` → `/repository/views/:id`, keeping the query string (`?version=`). */
+function LegacyViewRedirect() {
+  const path = window.location.pathname.replace(/^\/views\//, "/repository/views/");
+  return <Navigate to={`${path}${window.location.search}`} replace />;
 }

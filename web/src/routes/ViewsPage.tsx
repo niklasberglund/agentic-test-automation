@@ -7,7 +7,7 @@ import { CapturePanel } from "../components/CapturePanel";
 import { DeleteViewDialog } from "../components/DeleteViewDialog";
 import { NewAppDialog } from "../components/NewAppDialog";
 import { NewVersionDialog } from "../components/NewVersionDialog";
-import { Rail } from "../components/Rail";
+import { RepositorySubnav } from "../components/RepositorySubnav";
 import { isTallCapture } from "../components/tallCapture";
 import { useAppVersionSelection, VersionPicker } from "../components/VersionPicker";
 
@@ -52,6 +52,13 @@ function CardFrame({ blob }: { blob?: string | null }) {
   );
 }
 
+/**
+ * The element repository: the ground truth every plan is grounded against.
+ *
+ * It sits inside the report rather than beside it because a failing test and the screen it
+ * failed on are the same investigation — the storyboard links here, and the analytics page
+ * sends you here when an element's locators are decaying.
+ */
 export function ViewsPage() {
   const [newAppOpen, setNewAppOpen] = useState(false);
   const [newVersionOpen, setNewVersionOpen] = useState(false);
@@ -64,8 +71,9 @@ export function ViewsPage() {
   const views = useViews(versionId);
 
   return (
-    <>
-      <Rail>
+    <main className="page">
+      <div className="page__head">
+        <h1>Repository</h1>
         <VersionPicker
           selection={selection}
           afterApp={
@@ -84,7 +92,8 @@ export function ViewsPage() {
             </button>
           }
         />
-      </Rail>
+        <RepositorySubnav />
+      </div>
 
       <NewAppDialog
         open={newAppOpen}
@@ -99,77 +108,79 @@ export function ViewsPage() {
         onCreated={(version) => select("version", version.id)}
       />
 
-      <main className="page">
-        {apps.isError && <p className="status status--error">Can't reach the backend on /api. Is it running?</p>}
+      {apps.isError && (
+        <p className="status status--error">Can't reach the backend on /api. Is it running?</p>
+      )}
 
-        {apps.data?.length === 0 && (
-          <p className="hint">
-            No apps yet. Add one with <span className="mono">+ app</span> above, then add a
-            version to capture screens into.
-          </p>
-        )}
+      {apps.data?.length === 0 && (
+        <p className="hint">
+          No apps yet. Add one with <span className="mono">+ app</span> above, then add a
+          version to capture screens into.
+        </p>
+      )}
 
-        {appId && versions.data?.length === 0 && (
-          <p className="hint">
-            This app has no versions yet. Add one with <span className="mono">+ version</span> above —
-            captured screens belong to a version.
-          </p>
-        )}
+      {appId && versions.data?.length === 0 && (
+        <p className="hint">
+          This app has no versions yet. Add one with <span className="mono">+ version</span>{" "}
+          above — captured screens belong to a version.
+        </p>
+      )}
 
-        {versionId && (
-          <>
-            <CapturePanel versionId={versionId} />
+      {versionId && (
+        <>
+          <CapturePanel versionId={versionId} />
 
-            <div className="page__head">
-              <h1 className="eyebrow">Views</h1>
-              <span className="count">{views.data?.length ?? 0}</span>
-            </div>
+          <div className="page__head page__head--tight">
+            <h2 className="eyebrow">Views</h2>
+            <span className="count">{views.data?.length ?? 0}</span>
+          </div>
 
-            {views.isLoading && <p className="status">Loading views…</p>}
-            {views.isError && <p className="status status--error">Couldn't load views for this version.</p>}
+          {views.isLoading && <p className="status">Loading views…</p>}
+          {views.isError && (
+            <p className="status status--error">Couldn't load views for this version.</p>
+          )}
 
-            {views.data?.length === 0 && (
-              <p className="hint">
-                No views captured for this version. Start a device session above and capture a
-                screen, or run <span className="mono">crawl snapshot</span> against a running app.
-              </p>
-            )}
+          {views.data?.length === 0 && (
+            <p className="hint">
+              No views captured for this version. Start a device session above and capture a
+              screen, or run <span className="mono">crawl snapshot</span> against a running app.
+            </p>
+          )}
 
-            <div className="grid">
-              {(views.data ?? []).map((view, index) => (
-                // The delete control is a sibling of the card, not a child: a <button>
-                // nested inside an <a> is invalid HTML, and browsers disagree about
-                // which one a click lands on.
-                <div
-                  key={view.id}
-                  className="card-slot"
-                  style={{ animationDelay: `${Math.min(index, 12) * 25}ms` }}
+          <div className="grid">
+            {(views.data ?? []).map((view, index) => (
+              // The delete control is a sibling of the card, not a child: a <button>
+              // nested inside an <a> is invalid HTML, and browsers disagree about
+              // which one a click lands on.
+              <div
+                key={view.id}
+                className="card-slot"
+                style={{ animationDelay: `${Math.min(index, 12) * 25}ms` }}
+              >
+                <Link to={`/repository/views/${view.id}`} className="vcard">
+                  <CardFrame blob={view.screenshotBlob} />
+                  <div className="card__meta">
+                    <span className="card__slug">{view.slug}</span>
+                    <span className="count">{view.elementCount ?? 0}</span>
+                  </div>
+                </Link>
+
+                <button
+                  type="button"
+                  className="card__delete"
+                  aria-label={`Delete view ${view.slug || view.id}`}
+                  title="Delete view"
+                  onClick={() => setPendingDelete(view)}
                 >
-                  <Link to={`/views/${view.id}`} className="card">
-                    <CardFrame blob={view.screenshotBlob} />
-                    <div className="card__meta">
-                      <span className="card__slug">{view.slug}</span>
-                      <span className="count">{view.elementCount ?? 0}</span>
-                    </div>
-                  </Link>
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
 
-                  <button
-                    type="button"
-                    className="card__delete"
-                    aria-label={`Delete view ${view.slug || view.id}`}
-                    title="Delete view"
-                    onClick={() => setPendingDelete(view)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <DeleteViewDialog view={pendingDelete} onClose={() => setPendingDelete(null)} />
-          </>
-        )}
-      </main>
-    </>
+          <DeleteViewDialog view={pendingDelete} onClose={() => setPendingDelete(null)} />
+        </>
+      )}
+    </main>
   );
 }

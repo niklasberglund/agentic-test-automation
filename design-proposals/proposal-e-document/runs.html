@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal E — Run log</title>
+<style>
+:root {
+  --paper: #fdfdfb; --ink: #23262b; --muted: #757a84; --line: #e6e4de;
+  --ok: #1e7e4c; --bad: #b3352f; --accent: #8a5a2b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 15px/1.6 Georgia, "Times New Roman", serif; background: #eceae4; color: var(--ink); }
+.sheet { max-width: 900px; margin: 28px auto 80px; background: var(--paper); border: 1px solid var(--line);
+         box-shadow: 0 2px 24px rgba(35,38,43,.08); padding: 56px 68px; }
+.toolbar { max-width: 900px; margin: 20px auto 0; display: flex; gap: 8px; }
+.toolbar a, .toolbar button { font: 500 12.5px ui-sans-serif, system-ui, sans-serif; color: var(--muted);
+       background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 6px 13px;
+       text-decoration: none; cursor: pointer; }
+.toolbar a.active { color: var(--accent); border-color: var(--accent); }
+.toolbar .right { margin-left: auto; }
+
+.kicker { font: 600 11px ui-sans-serif, system-ui, sans-serif; letter-spacing: .22em;
+          text-transform: uppercase; color: var(--accent); }
+h1 { font-size: 26px; margin: 4px 0; }
+.sub { color: var(--muted); font-style: italic; margin-bottom: 24px; }
+
+table { width: 100%; border-collapse: collapse; font: 13px ui-sans-serif, system-ui, sans-serif; }
+caption { text-align: left; font: italic 14px Georgia, serif; color: var(--muted); padding: 18px 0 8px; }
+th { text-align: left; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+     border-bottom: 1px solid var(--ink); padding: 6px 10px; }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+tbody tr { cursor: pointer; } tbody tr:hover td { background: #faf8f3; }
+.stamp { font: 700 9.5px ui-sans-serif, system-ui; letter-spacing: .08em; padding: 2px 7px; border-radius: 3px; }
+.stamp.PASSED { color: var(--ok); border: 1px solid var(--ok); }
+.stamp.FAILED { color: var(--bad); border: 1px solid var(--bad); }
+.mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.key .suite { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+
+@media print { body { background: #fff; } .toolbar { display: none; }
+  .sheet { box-shadow: none; border: 0; margin: 0; max-width: none; padding: 0; } }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <a href="index.html">Report</a><a href="runs.html" class="active">Run log</a><a href="views.html">Repository appendix</a>
+  <span class="right"></span>
+  <button onclick="window.print()">⎙ Print / PDF</button>
+</div>
+
+<article class="sheet">
+  <div class="kicker">Appendix A</div>
+  <h1>The run log</h1>
+  <p class="sub">Twelve runs across two launches, as reported by the test library. History — once written, never edited.</p>
+
+  <table>
+    <caption>Table A.1 — launch e2eTest #42, today 14:02, My Demo App 1.0</caption>
+    <thead><tr><th>Result</th><th>Test</th><th>Note</th><th>Duration</th><th>When</th></tr></thead>
+    <tbody id="t1"></tbody>
+  </table>
+
+  <table>
+    <caption>Table A.2 — launch e2eTest #41, yesterday 18:44, My Demo App 1.0</caption>
+    <tbody id="t2"></tbody>
+  </table>
+</article>
+
+<script>
+const T1 = [
+  ["PASSED","User can log in with valid credentials","tests/login.test.md","clean · 6/6 steps","18.4s","2h ago"],
+  ["PASSED","User sees an error with wrong password","tests/login.test.md","clean · 6/6 steps","14.1s","2h ago"],
+  ["PASSED","Catalog lists products after launch","tests/catalog.test.md","clean · 2/2 steps","9.8s","2h ago"],
+  ["FAILED","User can filter by category","tests/catalog.test.md","failed at s4 · 4 of 6 attempted","22.7s","2h ago"],
+  ["PASSED","Every menu entry opens its screen","tests/navigation.test.md","clean · 9/9 steps","26.2s","2h ago"],
+  ["PASSED","User can add a product to the cart","tests/checkout.test.md","clean · 3/3 steps","21.3s","2h ago"],
+  ["FAILED","User can complete checkout","tests/checkout.test.md","failed at s6 · capture attached","31.9s","2h ago"],
+  ["FAILED","Catalog shows the wrong product title","tests/failure-capture-demo.test.md","failed at s6 · capture attached","15.6s","2h ago"],
+];
+const T2 = [
+  ["FAILED","User can log in with valid credentials","tests/login.test.md","failed at s5 · capture attached","19.0s","19h ago"],
+  ["PASSED","Catalog lists products after launch","tests/catalog.test.md","clean · 2/2 steps","9.5s","19h ago"],
+  ["FAILED","User can complete checkout","tests/checkout.test.md","failed at s4","28.2s","19h ago"],
+  ["FAILED","Catalog shows the wrong product title","tests/failure-capture-demo.test.md","failed at s6 · capture attached","15.2s","19h ago"],
+];
+const row = r => `<tr onclick="location='index.html'">
+  <td><span class="stamp ${r[0]}">${r[0]}</span></td>
+  <td class="key">${r[1]}<span class="suite">${r[2]}</span></td>
+  <td class="mono">${r[3]}</td><td class="mono">${r[4]}</td><td class="mono">${r[5]}</td></tr>`;
+document.getElementById("t1").innerHTML = T1.map(row).join("");
+document.getElementById("t2").innerHTML = T2.map(row).join("");
+</script>
+</body>
+</html>

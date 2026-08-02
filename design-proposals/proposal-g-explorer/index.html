@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposal G — Explorer</title>
+<style>
+:root {
+  --bg: #171a21; --panel: #1e222b; --panel-2: #232834; --line: #2c3341;
+  --text: #dde3ec; --muted: #7c8798;
+  --ok: #43c580; --bad: #f05555; --warn: #f5c542; --skip: #8b94a3; --unk: #a06cf5;
+  --accent: #6c7bf5; --signal: #ff7a3d; --signal-dim: rgba(255,122,61,.16);
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; }
+body { font: 14px/1.45 ui-sans-serif, system-ui, sans-serif; background: var(--bg); color: var(--text);
+       display: grid; grid-template-columns: 64px 380px 1fr; height: 100vh; }
+
+/* ---- icon rail (same chrome as A) ---- */
+.rail { background: var(--panel); border-right: 1px solid var(--line); display: flex;
+        flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; }
+.rail .logo { width: 34px; height: 34px; border-radius: 50%; margin-bottom: 14px;
+  background: conic-gradient(#f05555, #f5c542, #43c580, #6c7bf5, #a06cf5, #f05555); }
+.rail a { width: 44px; padding: 8px 0 6px; border-radius: 8px; text-align: center;
+          color: var(--muted); text-decoration: none; font-size: 9.5px; }
+.rail a .ic { font-size: 17px; display: block; }
+.rail a.active { background: #2b3a67; color: #cdd6ff; }
+.rail a:hover { color: var(--text); }
+.rail .sp { flex: 1; }
+
+/* ---- test case list ---- */
+.list { border-right: 1px solid var(--line); overflow-y: auto; display: flex; flex-direction: column; }
+.list__head { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 0;
+              background: var(--bg); z-index: 2; }
+.list__head h1 { font-size: 15px; font-weight: 600; margin-bottom: 9px; display: flex; align-items: center; gap: 8px; }
+.list__head h1 .count { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line);
+                        border-radius: 9px; padding: 0 8px; }
+.list__head input { width: 100%; background: var(--panel-2); border: 1px solid var(--line);
+                    border-radius: 6px; color: var(--text); padding: 7px 10px; font: inherit; margin-bottom: 9px; }
+.filters { display: flex; gap: 5px; flex-wrap: wrap; }
+.fchip { border: 1px solid var(--line); border-radius: 12px; padding: 2px 9px; font-size: 11px;
+         color: var(--muted); cursor: pointer; }
+.fchip.on { border-color: var(--accent); color: #cdd6ff; background: rgba(108,123,245,.12); }
+.fchip .n { font-family: var(--mono); }
+.tc { display: flex; gap: 9px; align-items: center; padding: 9px 14px; cursor: pointer;
+      border-bottom: 1px solid rgba(44,51,65,.5); }
+.tc:hover { background: var(--panel); }
+.tc.sel { background: #27324a; box-shadow: inset 2px 0 0 var(--accent); }
+.tc .st { width: 17px; height: 17px; border-radius: 50%; display: grid; place-items: center;
+          font-size: 10px; color: #14171d; font-weight: 700; flex: none; }
+.st.p { background: var(--ok); } .st.f { background: var(--bad); }
+.tc .body { min-width: 0; }
+.tc .nm { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc .suite { font: 10px var(--mono); color: var(--muted); }
+.tc .right { margin-left: auto; text-align: right; font: 10.5px var(--mono); color: var(--muted); flex: none; }
+.tc .trend { display: flex; gap: 2px; justify-content: flex-end; margin-top: 3px; }
+.tc .trend i { width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
+.tc .trend i.f { background: var(--bad); }
+
+/* ---- detail with tabs ---- */
+.detail { overflow-y: auto; display: flex; flex-direction: column; }
+.dhead { padding: 20px 26px 0; border-bottom: 1px solid var(--line); }
+.crumb { color: var(--muted); font-size: 12px; font-family: var(--mono); margin-bottom: 5px; }
+.dhead h2 { font-size: 18px; font-weight: 600; display: flex; gap: 10px; align-items: center; }
+.badge { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; padding: 3px 9px; border-radius: 4px; }
+.badge.PASSED { background: rgba(67,197,128,.15); color: var(--ok); }
+.badge.FAILED { background: rgba(240,85,85,.15); color: var(--bad); }
+.dhead .sub { color: var(--muted); font: 11.5px var(--mono); margin: 7px 0 0; }
+.tabs { display: flex; gap: 2px; margin-top: 14px; }
+.tab { padding: 8px 14px; font-size: 12.5px; color: var(--muted); cursor: pointer;
+       border-bottom: 2px solid transparent; }
+.tab:hover { color: var(--text); }
+.tab.active { color: #cdd6ff; border-bottom-color: var(--accent); }
+.tab .n { font: 10px var(--mono); opacity: .7; }
+.dbody { padding: 22px 26px 60px; overflow-y: auto; flex: 1; }
+.page { display: none; } .page.active { display: block; }
+
+.meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1px;
+        background: var(--line); border: 1px solid var(--line); border-radius: 8px;
+        overflow: hidden; margin-bottom: 20px; }
+.meta div { background: var(--panel); padding: 9px 13px; }
+.meta b { display: block; font-size: 10.5px; color: var(--muted); font-weight: 500;
+          text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+.meta span { font-family: var(--mono); font-size: 12px; }
+
+.step { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; background: var(--panel); }
+.step__row { display: flex; gap: 10px; align-items: center; padding: 10px 14px; }
+.step__id { font-family: var(--mono); color: var(--muted); font-size: 12px; width: 30px; }
+.act { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 4px;
+       background: var(--panel-2); border: 1px solid var(--line); color: #9fb4ff; flex: none; }
+.step__desc { flex: 1; font-size: 13px; }
+.step__ref { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.step__dur { font-family: var(--mono); font-size: 11.5px; color: var(--muted); width: 62px; text-align: right; }
+.step.failed { border-color: rgba(240,85,85,.5); }
+.step__more { border-top: 1px solid var(--line); padding: 12px 14px; }
+.msg { background: rgba(240,85,85,.08); border: 1px solid rgba(240,85,85,.35); border-radius: 6px;
+       padding: 10px 12px; font-family: var(--mono); font-size: 12px; color: #ffb3b3; margin-bottom: 10px; }
+.loc { font-family: var(--mono); font-size: 12px; color: var(--muted); padding: 3px 0; }
+.loc b { color: var(--text); font-weight: 500; }
+.loc .r { color: var(--bad); }
+
+/* storyboard tab */
+.film { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 12px; }
+.frame { flex: none; width: 150px; }
+.frame__img { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+              background: #f6f6f8; }
+.frame.failed .frame__img { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
+.frame__cap { font-size: 10.5px; color: var(--muted); margin-top: 6px; }
+.frame__cap b { color: var(--text); display: block; font-size: 10.5px; }
+.src { display: inline-block; margin-top: 3px; font: 9px var(--mono); padding: 1px 5px;
+       border-radius: 3px; border: 1px solid var(--line); color: var(--muted); }
+.frame.failed .src { border-color: rgba(240,85,85,.5); color: var(--bad); }
+.box { position: absolute; border: 2px solid var(--signal); border-radius: 3px; background: var(--signal-dim); }
+
+/* history tab */
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 10.5px; text-transform: uppercase;
+     letter-spacing: .05em; padding: 7px 12px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 12px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+.mono { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+/* plan tab */
+.md { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px;
+      font-size: 13px; }
+.md h4 { font-size: 14px; margin-bottom: 8px; }
+.md ol { margin-left: 20px; } .md li { margin: 2px 0; }
+.md .verify { margin-top: 10px; color: var(--muted); }
+.dep { margin-top: 14px; font: 11.5px var(--mono); color: var(--muted); }
+.dep b { color: var(--text); font-weight: 500; }
+.dep .ok { color: var(--ok); }
+
+.ph { font-size: 7px; color: #222; }
+.ph .stat { background: #fff; color: #555; padding: 2px 7px; display: flex; justify-content: space-between; }
+.ph .bar { background: #22223b; color: #fff; padding: 5px 8px; font-weight: 600; }
+.ph .body { padding: 6px; height: 150px; position: relative; }
+.field { background: #fff; border: 1px solid #d7dae2; border-radius: 4px; padding: 5px 6px; margin-bottom: 5px; color: #555; }
+.btnP { background: #22223b; color: #fff; border-radius: 4px; padding: 6px; text-align: center; font-weight: 600; }
+.prod { background: #fff; margin-bottom: 5px; border-radius: 5px; padding: 5px; border: 1px solid #e3e3e8; }
+.prod .img { height: 20px; border-radius: 3px; background: #d9dce3; margin-bottom: 3px; }
+.menu-item { background: #fff; border: 1px solid #e3e3e8; border-radius: 4px; padding: 5px 6px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+
+<nav class="rail">
+  <div class="logo"></div>
+  <a href="#"><span class="ic">⌂</span>Overview</a>
+  <a href="index.html" class="active"><span class="ic">▤</span>Explorer</a>
+  <a href="runs.html"><span class="ic">⎇</span>Runs</a>
+  <a href="#"><span class="ic">◔</span>Graphs</a>
+  <a href="#"><span class="ic">▦</span>Timeline</a>
+  <div class="sp"></div>
+  <a href="views.html"><span class="ic">▣</span>Views</a>
+</nav>
+
+<section class="list">
+  <div class="list__head">
+    <h1>Test cases <span class="count">8 · launch #42</span></h1>
+    <input placeholder="Filter by name, suite, ref…">
+    <div class="filters">
+      <span class="fchip on">failed <span class="n">3</span></span>
+      <span class="fchip on">passed <span class="n">5</span></span>
+      <span class="fchip">smoke</span><span class="fchip">auth</span>
+      <span class="fchip">catalog</span><span class="fchip">checkout</span><span class="fchip">demo</span>
+    </div>
+  </div>
+  <div id="cases"></div>
+</section>
+
+<section class="detail">
+  <div class="dhead">
+    <div class="crumb">tests/checkout.test.md · launch e2eTest #42</div>
+    <h2 id="tname">User can complete checkout <span class="badge FAILED" id="tbadge">FAILED</span></h2>
+    <p class="sub" id="tsub">31.9s · 6 of 7 steps attempted · stopped at s6 · Pixel 7 Pro · Android 34</p>
+    <div class="tabs">
+      <span class="tab active" data-tab="steps">Steps <span class="n">6</span></span>
+      <span class="tab" data-tab="story">Storyboard</span>
+      <span class="tab" data-tab="plan">Plan <span class="n">pl_c8d1</span></span>
+      <span class="tab" data-tab="history">History <span class="n">8</span></span>
+    </div>
+  </div>
+
+  <div class="dbody">
+    <div class="page active" id="pg-steps">
+      <div class="meta">
+        <div><b>Plan</b><span>pl_c8d1 · gen 2</span></div>
+        <div><b>Cache</b><span>HIT — zero LLM</span></div>
+        <div><b>Model</b><span>claude-sonnet-4-5</span></div>
+        <div><b>App</b><span>My Demo App 1.0</span></div>
+      </div>
+      <div id="steps"></div>
+    </div>
+
+    <div class="page" id="pg-story">
+      <div class="film" id="film"></div>
+      <p class="mono" style="font-size:11.5px">Frames 1–5 drawn from the repository — curated screenshots, target boxed.
+         Frame 6 is the device capture taken at the moment of failure: no box, because those coordinates
+         describe the screen that wasn't there. <a href="#" style="color:var(--accent)">page source · 3d91…bc</a></p>
+    </div>
+
+    <div class="page" id="pg-plan">
+      <div class="meta">
+        <div><b>Plan id</b><span>pl_c8d1</span></div>
+        <div><b>Generation</b><span>2 — superseded gen 1</span></div>
+        <div><b>Cache key</b><span>hit · zero LLM this run</span></div>
+        <div><b>Dependency fingerprint</b><span>intact</span></div>
+      </div>
+      <div class="md">
+        <h4>User can complete checkout</h4>
+        <ol>
+          <li>open the cart</li><li>tap “Proceed to checkout”</li><li>enter the full name “Bob Example”</li>
+          <li>enter the card number “4111 1111 1111 1111”</li><li>tap “Review order”</li>
+          <li>tap “Place order”</li>
+        </ol>
+        <p class="verify">Verify — the order confirmation is shown</p>
+      </div>
+      <p class="dep">Dependencies: <b>nav.cart_button</b>, <b>cart.checkout_button</b>, <b>checkout.name_input</b>,
+        <b>checkout.card_input</b>, <b>checkout.review_button</b>, <b>checkout.submit_order</b> —
+        <span class="ok">all unchanged since generation 2</span>. Locator changes do not re-plan; description or kind changes do.</p>
+    </div>
+
+    <div class="page" id="pg-history">
+      <table>
+        <thead><tr><th>Launch</th><th>Result</th><th>Failed at</th><th>Duration</th><th>Plan gen</th><th>When</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">#42</td><td><span class="badge FAILED">FAILED</span></td><td class="mono">s6 · capture</td><td class="mono">31.9s</td><td class="mono">2</td><td class="mono">2h ago</td></tr>
+          <tr><td class="mono">#41</td><td><span class="badge FAILED">FAILED</span></td><td class="mono">s4</td><td class="mono">28.2s</td><td class="mono">2</td><td class="mono">19h ago</td></tr>
+          <tr><td class="mono">#40</td><td><span class="badge PASSED">PASSED</span></td><td class="mono">—</td><td class="mono">29.7s</td><td class="mono">2</td><td class="mono">1d ago</td></tr>
+          <tr><td class="mono">#39</td><td><span class="badge FAILED">FAILED</span></td><td class="mono">s6 · capture</td><td class="mono">33.1s</td><td class="mono">1 → 2</td><td class="mono">2d ago</td></tr>
+          <tr><td class="mono">#38</td><td><span class="badge PASSED">PASSED</span></td><td class="mono">—</td><td class="mono">28.9s</td><td class="mono">1</td><td class="mono">3d ago</td></tr>
+          <tr><td class="mono">#37</td><td><span class="badge PASSED">PASSED</span></td><td class="mono">—</td><td class="mono">29.4s</td><td class="mono">1</td><td class="mono">4d ago</td></tr>
+          <tr><td class="mono">#36</td><td><span class="badge FAILED">FAILED</span></td><td class="mono">s2</td><td class="mono">11.8s</td><td class="mono">1</td><td class="mono">5d ago</td></tr>
+          <tr><td class="mono">#35</td><td><span class="badge PASSED">PASSED</span></td><td class="mono">—</td><td class="mono">30.0s</td><td class="mono">1</td><td class="mono">6d ago</td></tr>
+        </tbody>
+      </table>
+      <p class="mono" style="margin-top:12px;font-size:11.5px">3 of the last 4 failures died at s6 on
+        <b style="color:var(--text)">checkout.submit_order</b> — see <a href="view.html" style="color:var(--accent)">checkout view</a>
+        · locator health: resource-id 12 ok / 9 fail.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+const CASES = [
+  { n: "User can complete checkout", s: "tests/checkout.test.md", st: "f", dur: "31.9s",
+    trend: "ppfppfff".slice(1), sel: true },
+  { n: "Catalog shows the wrong product title", s: "tests/failure-capture-demo.test.md", st: "f", dur: "15.6s", trend: "ffffffff" },
+  { n: "User can filter by category", s: "tests/catalog.test.md", st: "f", dur: "22.7s", trend: "pfppfppf" },
+  { n: "User can log in with valid credentials", s: "tests/login.test.md", st: "p", dur: "18.4s", trend: "pppfp ppp".replace(" ","") },
+  { n: "User sees an error with wrong password", s: "tests/login.test.md", st: "p", dur: "14.1s", trend: "pppppppp" },
+  { n: "Catalog lists products after launch", s: "tests/catalog.test.md", st: "p", dur: "9.8s", trend: "pppppppp" },
+  { n: "Every menu entry opens its screen", s: "tests/navigation.test.md", st: "p", dur: "26.2s", trend: "pppppppf" },
+  { n: "User can add a product to the cart", s: "tests/checkout.test.md", st: "p", dur: "21.3s", trend: "pppppppp" },
+];
+document.getElementById("cases").innerHTML = CASES.map(c => `
+  <div class="tc ${c.sel ? "sel" : ""}">
+    <span class="st ${c.st}">${c.st === "p" ? "✓" : "✗"}</span>
+    <span class="body"><span class="nm">${c.n}</span><br><span class="suite">${c.s}</span></span>
+    <span class="right">${c.dur}<span class="trend">${[...c.trend].map(x => `<i class="${x === "f" ? "f" : ""}"></i>`).join("")}</span></span>
+  </div>`).join("");
+
+const STEPS = [
+  ["s1","TAP","open the cart","nav.cart_button","1s 117ms",0],
+  ["s2","TAP","tap “Proceed to checkout”","cart.checkout_button","966ms",0],
+  ["s3","TYPE_TEXT","enter the full name “Bob Example”","checkout.name_input","1s 540ms",0],
+  ["s4","TYPE_TEXT","enter the card number “4111 1111 1111 1111”","checkout.card_input","2s 208ms",0],
+  ["s5","TAP","tap “Review order”","checkout.review_button","1s 102ms",0],
+  ["s6","TAP","tap “Place order”","checkout.submit_order","10s 412ms",1],
+];
+document.getElementById("steps").innerHTML = STEPS.map(s => `
+  <div class="step ${s[5] ? "failed" : ""}">
+    <div class="step__row">
+      <span class="st ${s[5] ? "f" : "p"}" style="width:17px;height:17px;border-radius:50%;display:grid;place-items:center;font-size:10px;color:#14171d;font-weight:700">${s[5] ? "✗" : "✓"}</span>
+      <span class="step__id">${s[0]}</span><span class="act">${s[1]}</span>
+      <span class="step__desc">${s[2]}</span>
+      <span class="step__ref">${s[3]}</span><span class="step__dur">${s[4]}</span>
+    </div>
+    ${s[5] ? `<div class="step__more">
+      <div class="msg">Element 'checkout.submit_order' not interactable: all 3 locators exhausted.
+        Screen was 'checkout.review' — expected 'checkout.payment'.</div>
+      <div class="loc">✦ <b>accessibility-id</b> Place Order <span class="r">fail</span></div>
+      <div class="loc">✦ <b>resource-id</b> com.saucelabs.mydemoapp.android:id/placeOrderBtn <span class="r">fail</span></div>
+      <div class="loc">✦ <b>xpath</b> //android.widget.Button[@text='Place Order'] <span class="r">fail</span></div>
+    </div>` : ""}
+  </div>`).join("");
+
+const FRAMES = [
+  ["s1 · open the cart","menu",0],["s2 · proceed to checkout","menu",0],
+  ["s3 · enter full name","form",0],["s4 · enter card","form2",0],
+  ["s5 · review order","form2",0],["s6 · place order","form2",1],
+];
+const BODY = {
+  menu: `<div class="menu-item">Catalog</div><div class="menu-item">Log In</div><div class="menu-item">Cart ①</div><div class="menu-item">About</div>`,
+  form: `<div class="field">Bob Example</div><div class="field">Card number</div><div class="btnP">Review order</div>`,
+  form2: `<div class="field">Bob Example</div><div class="field">4111 1111 1111 1111</div><div class="btnP">Review order</div>`,
+};
+document.getElementById("film").innerHTML = FRAMES.map(f => `
+  <div class="frame ${f[2] ? "failed" : ""}">
+    <div class="frame__img"><div class="ph">
+      <div class="stat"><span>9:41</span><span>▲ ⌁ ▮</span></div>
+      <div class="bar">My Demo App</div>
+      <div class="body">${BODY[f[1]]}${f[2] ? "" : `<div class="box" style="left:6px;top:8px;width:calc(100% - 12px);height:22px"></div>`}</div>
+    </div></div>
+    <div class="frame__cap"><b>${f[2] ? "✗" : "✓"} ${f[0]}</b>
+      <span class="src">${f[2] ? "device capture" : "repository"}</span></div>
+  </div>`).join("");
+
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+  document.querySelectorAll(".page").forEach(x => x.classList.remove("active"));
+  t.classList.add("active");
+  document.getElementById("pg-" + t.dataset.tab).classList.add("active");
+});
+document.querySelectorAll(".fchip").forEach(c => c.onclick = () => c.classList.toggle("on"));
+</script>
+</body>
+</html>

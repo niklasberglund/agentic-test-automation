@@ -4,7 +4,6 @@ import { useElements, useUpdateElement, useUpdateView, useView } from "../api/ho
 import { DeleteViewDialog } from "../components/DeleteViewDialog";
 import { ElementList, type Reveal } from "../components/ElementList";
 import { InlineEdit } from "../components/InlineEdit";
-import { Rail } from "../components/Rail";
 import { ScreenshotCanvas } from "../components/ScreenshotCanvas";
 
 export function ViewDetailPage() {
@@ -29,21 +28,19 @@ export function ViewDetailPage() {
 
   if (view.isLoading) {
     return (
-      <>
-        <Rail />
+      <main className="page">
         <p className="status">Loading view…</p>
-      </>
+      </main>
     );
   }
 
   if (view.isError || !view.data) {
     return (
-      <>
-        <Rail />
+      <main className="page">
         <p className="status status--error">
-          Couldn't load this view. <Link to="/views">Back to views</Link>
+          Couldn't load this view. <Link to="/repository">Back to the repository</Link>
         </p>
-      </>
+      </main>
     );
   }
 
@@ -66,27 +63,36 @@ export function ViewDetailPage() {
   const setIgnored = (id: string, next: boolean) =>
     updateElement.mutateAsync({ id, status: next ? "ARCHIVED" : "ACTIVE" });
 
+  const backTo = `/repository?version=${data.appVersionId}`;
+
   return (
-    <>
-      <Rail>
-        <Link to={`/views?version=${data.appVersionId}`} className="back">
-          ← views
-        </Link>
-        <span className="rail__spacer" />
-        <span className="count">{data.source.toLowerCase()}</span>
-        <button type="button" className="btn btn--danger-soft" onClick={() => setConfirmDelete(true)}>
-          delete view
-        </button>
-      </Rail>
+    <main className="page">
+      <div className="crumb">
+        <Link to={backTo}>repository</Link> › {data.slug || "unnamed view"}
+      </div>
+
+      <div className="title-row">
+        <h1>{data.slug || "unnamed view"}</h1>
+        <span className="badge badge--muted">{data.source.toLowerCase()}</span>
+        <span className="title-row__actions">
+          <button
+            type="button"
+            className="btn btn--danger-soft"
+            onClick={() => setConfirmDelete(true)}
+          >
+            delete view
+          </button>
+        </span>
+      </div>
 
       <DeleteViewDialog
         view={confirmDelete ? data : null}
         onClose={() => setConfirmDelete(false)}
         // This page is the deleted view — staying on it would only render a 404.
-        onDeleted={() => navigate(`/views?version=${data.appVersionId}`, { replace: true })}
+        onDeleted={() => navigate(backTo, { replace: true })}
       />
 
-      <main className="detail">
+      <div className="detail">
         <div className="detail__canvas">
           <ScreenshotCanvas
             screenshotBlob={data.screenshotBlob}
@@ -207,7 +213,7 @@ export function ViewDetailPage() {
             </section>
           )}
         </div>
-      </main>
-    </>
+      </div>
+    </main>
   );
 }

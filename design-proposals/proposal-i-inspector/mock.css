@@ -1,0 +1,205 @@
+/* ---------------------------------------------------------------------------
+   Static-mockup scaffolding — NOT part of the shipped design.
+
+   inspector.css is a byte-identical copy of web/src/styles.css and must stay that
+   way, so everything a static file needs that the real app gets from React or from
+   the backend lives here instead:
+
+     - fake phone screens standing in for the `<img>` a real capture supplies
+     - the couple of interactions the app does in JS (hover sync, reveal flash)
+
+   Nothing in this file should ever be lifted back into the app.
+   --------------------------------------------------------------------------- */
+
+/* --- fake device screens ------------------------------------------------- */
+
+.ph {
+  --ph-bg: #f7f7f9;
+  --ph-line: #dcdde3;
+  --ph-ink: #23252c;
+  --ph-muted: #8b8f9a;
+  --ph-brand: #22223b;
+  background: var(--ph-bg);
+  color: var(--ph-ink);
+  font-family: var(--display);
+  line-height: 1.3;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Three hosts, three sizing contracts — each matching what the real <img> does in
+   that container (see .card__frame img, .canvas img, .frame__shot img). */
+.card__frame .ph,
+.frame__shot .ph {
+  position: absolute;
+  inset: 0;
+}
+
+.canvas__stage .ph {
+  width: 100%;
+  aspect-ratio: 1080 / 2400;
+}
+
+.ph__stat {
+  display: flex;
+  justify-content: space-between;
+  padding: 3.5% 5% 1.5%;
+  font-size: 0.5rem;
+  color: var(--ph-muted);
+  flex: none;
+}
+
+.ph__bar {
+  background: var(--ph-brand);
+  color: #fff;
+  padding: 3% 5%;
+  font-size: 0.6rem;
+  font-weight: 600;
+  flex: none;
+}
+
+.ph__body {
+  flex: 1;
+  padding: 5%;
+  display: flex;
+  flex-direction: column;
+  gap: 4%;
+  min-height: 0;
+}
+
+/* The canvas variant. Element boxes are positioned as percentages of the whole
+   screenshot, so on the one page that draws boxes the fake screen's contents are
+   too — same coordinates, same origin, and they line up by construction instead of
+   by hand-tuning two independent layouts against each other. */
+.ph__body--abs {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0;
+}
+
+.ph__body--abs > * {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.m-logo {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 6% 0;
+  color: var(--ph-brand);
+}
+
+.m-field {
+  border: 1px solid var(--ph-line);
+  background: #fff;
+  border-radius: 3px;
+  padding: 3.5% 4%;
+  font-size: 0.56rem;
+  color: var(--ph-muted);
+  flex: none;
+}
+
+.m-field--filled {
+  color: var(--ph-ink);
+}
+
+.m-btn {
+  background: var(--ph-brand);
+  color: #fff;
+  border-radius: 3px;
+  padding: 3.5% 4%;
+  font-size: 0.58rem;
+  font-weight: 600;
+  text-align: center;
+  flex: none;
+}
+
+.m-err {
+  color: #c0392b;
+  font-size: 0.52rem;
+  flex: none;
+}
+
+.m-menu {
+  border-bottom: 1px solid var(--ph-line);
+  padding: 3.5% 0;
+  font-size: 0.58rem;
+  flex: none;
+}
+
+.m-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5%;
+  flex: none;
+}
+
+.m-prod {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.m-img {
+  background: #d3d5dc;
+  border-radius: 3px;
+  aspect-ratio: 4 / 3;
+}
+
+.m-title {
+  font-size: 0.52rem;
+  font-weight: 600;
+}
+
+.m-price {
+  font-size: 0.52rem;
+  color: #2f7d4f;
+}
+
+.m-row {
+  display: flex;
+  gap: 4%;
+  align-items: center;
+  flex: none;
+}
+
+.m-row .m-img {
+  width: 26%;
+  flex: none;
+}
+
+.m-total {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-align: right;
+  flex: none;
+}
+
+.m-spacer {
+  flex: 1;
+}
+
+/* --- static stand-ins for React state ------------------------------------ */
+
+/* The app tracks one hovered element and mirrors it between the canvas and the
+   list. Static pages get the same effect from CSS sibling selectors driven by
+   :hover, wired up in each page's markup with matching data-el values. */
+.elrow {
+  cursor: pointer;
+}
+
+/* The reveal flash the real ElementList triggers on the DOM node. */
+@keyframes mock-flash {
+  from {
+    background: var(--signal-dim);
+  }
+}
+
+.element--flash {
+  animation: mock-flash 2.8s ease;
+}
